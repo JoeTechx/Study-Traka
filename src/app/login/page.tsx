@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 
 // Enhanced login validation schema
 const loginSchema = z.object({
@@ -24,48 +24,57 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = searchParams.get("redirect") || "/dashboard";
+  const authError = searchParams.get("error");
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (authError === "auth_callback_failed") {
+      toast.error("Verification link invalid or expired", {
+        description: "Please sign in or request a new link.",
+      });
+    }
+  }, [authError]);
 
     useEffect(() => {
     // Update title
     document.title = 'Login | StudyTraka'
     
     // Update meta description
-    let metaDescription = document.querySelector('meta[name="description"]')
+    const metaDescription = document.querySelector('meta[name="description"]')
     if (metaDescription) {
       metaDescription.setAttribute('content', 'Login to your StudyTraka account to track your studies and exams.')
     }
     
     // Update Open Graph title
-    let ogTitle = document.querySelector('meta[property="og:title"]')
+    const ogTitle = document.querySelector('meta[property="og:title"]')
     if (ogTitle) {
       ogTitle.setAttribute('content', 'Login | StudyTraka')
     }
     
     // Update Open Graph description
-    let ogDescription = document.querySelector('meta[property="og:description"]')
+    const ogDescription = document.querySelector('meta[property="og:description"]')
     if (ogDescription) {
       ogDescription.setAttribute('content', 'Login to your StudyTraka account to track your studies and exams.')
     }
     
     // Update Open Graph URL
-    let ogUrl = document.querySelector('meta[property="og:url"]')
+    const ogUrl = document.querySelector('meta[property="og:url"]')
     if (ogUrl) {
       ogUrl.setAttribute('content', 'https://study-traka.vercel.app/login')
     }
     
     // Update Twitter title
-    let twitterTitle = document.querySelector('meta[name="twitter:title"]')
+    const twitterTitle = document.querySelector('meta[name="twitter:title"]')
     if (twitterTitle) {
       twitterTitle.setAttribute('content', 'Login | StudyTraka')
     }
     
     // Update Twitter description
-    let twitterDescription = document.querySelector('meta[name="twitter:description"]')
+    const twitterDescription = document.querySelector('meta[name="twitter:description"]')
     if (twitterDescription) {
       twitterDescription.setAttribute('content', 'Login to your StudyTraka account to track your studies and exams.')
     }
@@ -219,14 +228,16 @@ export default function LoginPage() {
         router.push(redirect);
         router.refresh(); // Refresh to update server components
       }, 800);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Login error:", err);
 
       // Handle network errors
+      const message = err instanceof Error ? err.message : "";
+      const errName = err instanceof Error ? err.name : "";
       if (
-        err.message?.includes("fetch") ||
-        err.name === "TypeError" ||
-        err.message?.includes("Failed to fetch")
+        message.includes("fetch") ||
+        errName === "TypeError" ||
+        message.includes("Failed to fetch")
       ) {
         toast.error("Network error", {
           description:
@@ -289,7 +300,7 @@ export default function LoginPage() {
           <div className="text-center">
             <h1 className="text-3xl font-medium text-gray-900">Welcome Back</h1>
             <p className="mt-2 text-gray-600">
-              Don't give up, continue from where you stopped
+              Don&apos;t give up, continue from where you stopped
             </p>
           </div>
 
@@ -440,7 +451,7 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-sm text-gray-600">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
               href="/register"
               className="font-medium text-[#3946F0] hover:text-blue-500 transition-colors"
@@ -451,5 +462,19 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#fafafa] flex items-center justify-center">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#3946F0]" />
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

@@ -115,37 +115,37 @@ export default function RegisterPage() {
     document.title = 'Register | StudyTraka'
     
     // Update meta description
-    let metaDescription = document.querySelector('meta[name="description"]')
+    const metaDescription = document.querySelector('meta[name="description"]')
     if (metaDescription) {
       metaDescription.setAttribute('content', 'Create a new StudyTraka account to start tracking your studies, classes, and exam schedules.')
     }
     
     // Update Open Graph title
-    let ogTitle = document.querySelector('meta[property="og:title"]')
+    const ogTitle = document.querySelector('meta[property="og:title"]')
     if (ogTitle) {
       ogTitle.setAttribute('content', 'Register | StudyTraka')
     }
     
     // Update Open Graph description
-    let ogDescription = document.querySelector('meta[property="og:description"]')
+    const ogDescription = document.querySelector('meta[property="og:description"]')
     if (ogDescription) {
       ogDescription.setAttribute('content', 'Create a new StudyTraka account to start tracking your studies, classes, and exam schedules.')
     }
     
     // Update Open Graph URL
-    let ogUrl = document.querySelector('meta[property="og:url"]')
+    const ogUrl = document.querySelector('meta[property="og:url"]')
     if (ogUrl) {
       ogUrl.setAttribute('content', 'https://study-traka.vercel.app/register')
     }
     
     // Update Twitter title
-    let twitterTitle = document.querySelector('meta[name="twitter:title"]')
+    const twitterTitle = document.querySelector('meta[name="twitter:title"]')
     if (twitterTitle) {
       twitterTitle.setAttribute('content', 'Register | StudyTraka')
     }
     
     // Update Twitter description
-    let twitterDescription = document.querySelector('meta[name="twitter:description"]')
+    const twitterDescription = document.querySelector('meta[name="twitter:description"]')
     if (twitterDescription) {
       twitterDescription.setAttribute('content', 'Create a new StudyTraka account to start tracking your studies, classes, and exam schedules.')
     }
@@ -381,7 +381,7 @@ export default function RegisterPage() {
           router.push("/login");
         }, 2000);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Catch any unexpected errors
       console.error("Registration error:", error);
 

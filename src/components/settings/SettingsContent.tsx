@@ -26,7 +26,7 @@ interface SettingsContentProps {
     email: string;
     created_at: string;
     last_sign_in_at: string | null;
-    user_metadata: Record<string, any>;
+    user_metadata: Record<string, unknown>;
   };
 }
 

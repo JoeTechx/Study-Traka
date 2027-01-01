@@ -23,7 +23,7 @@ interface AccountTabProps {
     email: string;
     created_at: string;
     last_sign_in_at?: string;
-    user_metadata: Record<string, any>;
+    user_metadata: Record<string, unknown>;
   };
 }
 
@@ -45,11 +45,12 @@ export function AccountTab({ user }: AccountTabProps) {
   const meta     = user.user_metadata ?? {};
 
   // Profile state — initialised from real user data
-  const [fullName,      setFullName]      = useState<string>(meta.full_name ?? "");
-  const [username,      setUsername]      = useState<string>(meta.username  ?? "");
-  const [phone,         setPhone]         = useState<string>(meta.phone     ?? "");
-  const [bio,           setBio]           = useState<string>(meta.bio       ?? "");
-  const [avatarUrl,     setAvatarUrl]     = useState<string>(meta.avatar_url ?? "");
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const [fullName,      setFullName]      = useState<string>(str(meta.full_name));
+  const [username,      setUsername]      = useState<string>(str(meta.username));
+  const [phone,         setPhone]         = useState<string>(str(meta.phone));
+  const [bio,           setBio]           = useState<string>(str(meta.bio));
+  const [avatarUrl,     setAvatarUrl]     = useState<string>(str(meta.avatar_url));
   const [uploading,     setUploading]     = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [dragging,      setDragging]      = useState(false);
@@ -63,6 +64,11 @@ export function AccountTab({ user }: AccountTabProps) {
 
   // Copy state
   const [copied, setCopied] = useState(false);
+
+  // Email change state
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmail,     setNewEmail]     = useState("");
+  const [savingEmail,  setSavingEmail]  = useState(false);
 
   // ── Avatar upload ────────────────────────────────────────────────────────
   const handleFile = useCallback(async (file: File) => {
@@ -93,8 +99,8 @@ export function AccountTab({ user }: AccountTabProps) {
 
       setAvatarUrl(url);
       toast.success("Avatar updated!");
-    } catch (err: any) {
-      toast.error(err.message ?? "Upload failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -243,7 +249,7 @@ export function AccountTab({ user }: AccountTabProps) {
       <SectionLabel>Email address</SectionLabel>
       <SettingCard>
         <CardHeader icon={<Mail className="w-4 h-4 text-indigo-500" />} title="Email" description="Used for login and reminder notifications" />
-        <CardBody>
+        <CardBody className="space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
               <p className="text-[0.88rem] font-semibold text-gray-900">{user.email}</p>
@@ -254,16 +260,60 @@ export function AccountTab({ user }: AccountTabProps) {
             </div>
             <button
               type="button"
-              onClick={async () => {
-                const { error } = await supabase.auth.resetPasswordForEmail(user.email);
-                if (error) toast.error(error.message);
-                else toast.success("Email change link sent — check your inbox");
+              onClick={() => {
+                setEditingEmail((v) => !v);
+                setNewEmail("");
               }}
               className="px-3.5 py-2 text-[0.78rem] font-medium border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors text-gray-600"
             >
-              Change email
+              {editingEmail ? "Cancel" : "Change email"}
             </button>
           </div>
+
+          {editingEmail && (
+            <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+              <div className="flex-1">
+                <InputField
+                  label="New email address"
+                  type="email"
+                  value={newEmail}
+                  onChange={setNewEmail}
+                  placeholder="new@example.com"
+                  hint="We'll send a confirmation link to verify your new email."
+                />
+              </div>
+              <SaveButton
+                saving={savingEmail}
+                label="Update email"
+                onClick={async () => {
+                  const trimmed = newEmail.trim().toLowerCase();
+                  if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                    toast.error("Please enter a valid email address");
+                    return;
+                  }
+                  if (trimmed === user.email.toLowerCase()) {
+                    toast.error("New email must be different from your current email");
+                    return;
+                  }
+                  setSavingEmail(true);
+                  const { error } = await supabase.auth.updateUser(
+                    { email: trimmed },
+                    {
+                      emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard/settings`,
+                    },
+                  );
+                  setSavingEmail(false);
+                  if (error) {
+                    toast.error(error.message);
+                  } else {
+                    toast.success("Confirmation email sent — check your inbox to complete the change");
+                    setEditingEmail(false);
+                    setNewEmail("");
+                  }
+                }}
+              />
+            </div>
+          )}
         </CardBody>
       </SettingCard>
 

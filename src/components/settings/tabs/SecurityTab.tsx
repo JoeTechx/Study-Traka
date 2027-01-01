@@ -31,7 +31,7 @@ interface SecurityTabProps {
     email: string;
     created_at: string;
     last_sign_in_at?: string;
-    user_metadata: Record<string, any>;
+    user_metadata: Record<string, unknown>;
   };
 }
 
@@ -126,8 +126,8 @@ export function SecurityTab({ user }: SecurityTabProps) {
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Data exported!");
-    } catch (err: any) {
-      toast.error(err.message ?? "Export failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Export failed");
     } finally {
       setExporting(false);
     }

@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ── Config ────────────────────────────────────────────────────────────────────
 const CRON_SECRET = process.env.CRON_SECRET ?? "";
@@ -9,12 +10,33 @@ const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY ?? "";
 const VAPID_EMAIL = process.env.VAPID_EMAIL ?? "mailto:you@example.com";
 const FROM_EMAIL = process.env.FROM_EMAIL ?? "onboarding@resend.dev";
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 // ── Auth guard ────────────────────────────────────────────────────────────────
 function isAuthorized(req: Request): boolean {
+  if (!CRON_SECRET) return false;
   const auth = req.headers.get("authorization");
   return auth === `Bearer ${CRON_SECRET}`;
+}
+
+interface ReminderEvent {
+  id: string;
+  title: string;
+  start_time: string;
+  location: string | null;
+  course?: { code?: string; title?: string } | null;
+}
+
+interface PushSubscriptionRow {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+interface WebPushModule {
+  sendNotification: (
+    subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+    payload: string,
+  ) => Promise<unknown>;
 }
 
 // ── Main handler ──────────────────────────────────────────────────────────────
@@ -110,8 +132,8 @@ export async function POST(req: Request) {
               });
               success = true;
             }
-          } catch (err: any) {
-            errorMsg = err?.message ?? String(err);
+          } catch (err: unknown) {
+            errorMsg = err instanceof Error ? err.message : String(err);
             console.error(
               `Failed to send ${channel} for event ${event.id}:`,
               errorMsg,
@@ -127,15 +149,20 @@ export async function POST(req: Request) {
             error_msg: errorMsg ?? null,
           });
 
-          success ? results.sent++ : results.failed++;
+          if (success) {
+            results.sent++;
+          } else {
+            results.failed++;
+          }
         }
       }
     }
 
     return NextResponse.json({ ok: true, ...results });
-  } catch (err: any) {
-    console.error("Reminder cron error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Reminder cron error:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -145,7 +172,7 @@ async function sendEmail({
   userEmail,
   minutesBefore,
 }: {
-  event: any;
+  event: ReminderEvent;
   userEmail: string;
   minutesBefore: number;
 }) {
@@ -164,6 +191,12 @@ async function sendEmail({
     minutesBefore >= 60
       ? `${minutesBefore / 60} hour${minutesBefore / 60 > 1 ? "s" : ""}`
       : `${minutesBefore} minute${minutesBefore > 1 ? "s" : ""}`;
+
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    throw new Error("RESEND_API_KEY is not configured");
+  }
+  const resend = new Resend(apiKey);
 
   await resend.emails.send({
     from: FROM_EMAIL,
@@ -198,10 +231,10 @@ async function sendPush({
   event,
   minutesBefore,
 }: {
-  webpush: any;
-  supabase: any;
+  webpush: WebPushModule;
+  supabase: SupabaseClient;
   userId: string;
-  event: any;
+  event: ReminderEvent;
   minutesBefore: number;
 }) {
   const { data: subs } = await supabase
@@ -209,7 +242,8 @@ async function sendPush({
     .select("endpoint, p256dh, auth")
     .eq("user_id", userId);
 
-  if (!subs?.length) return;
+  const subscriptions = (subs ?? []) as PushSubscriptionRow[];
+  if (!subscriptions.length) return;
 
   const label =
     minutesBefore >= 60 ? `${minutesBefore / 60}h` : `${minutesBefore}m`;
@@ -221,7 +255,7 @@ async function sendPush({
   });
 
   const sendResults = await Promise.allSettled(
-    subs.map((sub: any) =>
+    subscriptions.map((sub) =>
       webpush.sendNotification(
         {
           endpoint: sub.endpoint,
@@ -236,12 +270,12 @@ async function sendPush({
   for (let i = 0; i < sendResults.length; i++) {
     const result = sendResults[i];
     if (result.status === "rejected") {
-      const err = result.reason as any;
+      const err = result.reason as { statusCode?: number } | null;
       if (err?.statusCode === 410) {
         await supabase
           .from("push_subscriptions")
           .delete()
-          .eq("endpoint", subs[i].endpoint);
+          .eq("endpoint", subscriptions[i].endpoint);
       }
     }
   }

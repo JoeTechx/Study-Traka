@@ -48,7 +48,7 @@ export default function StudyTrakaLanding() {
           setUser(user);
           setError(null);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Error in checkUser:", err);
         
         if (!mounted) return;
@@ -289,7 +289,7 @@ export default function StudyTrakaLanding() {
                       href="/login"
                       className="px-6 py-3 bg-[#3946F0] text-[#ffffff] rounded-[0.6rem] font-medium text-[0.8rem] shadow-xl hover:bg-blue-700 hover:shadow-2xl transition-all duration-300 min-w-40 text-center"
                     >
-                      Don't lose track
+                      Don&apos;t lose track
                     </Link>
                   </motion.div>
                 )}
