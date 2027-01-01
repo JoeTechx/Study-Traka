@@ -1,24 +1,33 @@
 // @ts-nocheck
-// This runs on Deno (Supabase Edge Functions) — URL imports are correct here.
+// This runs on Deno (Supabase Edge Functions) — URL / npm imports are resolved by Deno.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
 
+const vapidPublicKey = Deno.env.get("NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
+const vapidEmail = Deno.env.get("VAPID_EMAIL") ?? "mailto:admin@studytraka.com";
+
+if (vapidPublicKey && vapidPrivateKey) {
+  webpush.setVapidDetails(vapidEmail, vapidPublicKey, vapidPrivateKey);
+}
+
 Deno.serve(async () => {
   try {
-    const now     = new Date();
-    const in60min = new Date(now.getTime() + 60 * 60 * 1000);
+    const now = new Date();
+    const lookAhead = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
-    // 1. Fetch events starting in the next 60 minutes
+    // 1. Fetch upcoming events in the next 48 hours
     const { data: events, error: eventsErr } = await supabase
       .from("schedule_events")
       .select("id, user_id, title, start_time, end_time, event_type, location, course:courses(code)")
       .gte("start_time", now.toISOString())
-      .lte("start_time", in60min.toISOString());
+      .lte("start_time", lookAhead.toISOString());
 
     if (eventsErr) throw eventsErr;
     if (!events?.length) return new Response("No events", { status: 200 });
@@ -31,8 +40,6 @@ Deno.serve(async () => {
         .eq("user_id", event.user_id)
         .maybeSingle();
 
-      if (!prefs) continue;
-
       // 3. Get per-event override
       const { data: override } = await supabase
         .from("event_reminder_overrides")
@@ -41,52 +48,99 @@ Deno.serve(async () => {
         .eq("event_id", event.id)
         .maybeSingle();
 
-      const minutesBefore = override?.minutes_before ?? prefs.default_minutes_before;
-      const reminderTime  = new Date(new Date(event.start_time).getTime() - minutesBefore * 60 * 1000);
-      const diffMs        = Math.abs(now.getTime() - reminderTime.getTime());
-      if (diffMs > 60 * 1000) continue; // not in the 1-minute firing window
+      if (!prefs && !override) continue;
+
+      const minutesBefore = override?.minutes_before ?? prefs?.default_minutes_before ?? 30;
+      const startMs = new Date(event.start_time).getTime();
+      const reminderMs = startMs - minutesBefore * 60 * 1000;
+
+      // Fire once reminderTime arrives (30s early tolerance) until event start
+      if (now.getTime() < reminderMs - 30 * 1000 || now.getTime() > startMs) {
+        continue;
+      }
 
       // 4. Resolve channels
-      const emailOn   = override?.email_enabled    ?? prefs.email_enabled;
-      const pushOn    = override?.web_push_enabled ?? prefs.web_push_enabled;
+      const emailOn = override?.email_enabled ?? prefs?.email_enabled ?? false;
+      const pushOn = override?.web_push_enabled ?? prefs?.web_push_enabled ?? false;
+      if (!emailOn && !pushOn) continue;
 
       // 5. Build message content
       const { data: authData } = await supabase.auth.admin.getUserById(event.user_id);
-      const toEmail = prefs.email_override || authData?.user?.email;
+      const toEmail = prefs?.email_override || authData?.user?.email;
 
       const startStr = new Date(event.start_time).toLocaleTimeString("en-US", {
-        hour: "2-digit", minute: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
       });
 
-      const title   = `⏰ ${event.title} starts in ${minutesBefore} min`;
+      const title = `⏰ ${event.title} starts in ${minutesBefore} min`;
       const bodyTxt = [
         `Your event "${event.title}"${event.course?.code ? ` (${event.course.code})` : ""} starts at ${startStr}.`,
         event.location ? `Location: ${event.location}` : "",
-      ].filter(Boolean).join("\n");
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       // 6. Send email
       if (emailOn && toEmail) {
         await sendWithLog(event, "email", () => sendEmail(toEmail, title, bodyTxt));
       }
 
-      // 7. Send web push to all subscribed devices
+      // 7. Send web push to all subscribed devices with proper VAPID + aes128gcm encryption
       if (pushOn) {
+        if (!vapidPublicKey || !vapidPrivateKey) {
+          console.error("[send-reminders] VAPID keys not set");
+          continue;
+        }
+
         const { data: subs } = await supabase
           .from("push_subscriptions")
-          .select("*")
+          .select("endpoint, p256dh, auth")
           .eq("user_id", event.user_id);
 
         if (subs?.length) {
-          // Send push to all devices, log once per event
           const pushPayload = JSON.stringify({
             title,
-            body:  bodyTxt,
-            url:   "/dashboard/schedule",
-            tag:   `event-${event.id}`,
+            body: bodyTxt,
+            url: "/dashboard/schedule",
+            tag: `event-${event.id}`,
           });
+
           await sendWithLog(event, "web_push", async () => {
-            for (const sub of subs) {
-              await sendWebPush(sub, pushPayload);
+            const results = await Promise.allSettled(
+              subs.map((sub) =>
+                webpush.sendNotification(
+                  {
+                    endpoint: sub.endpoint,
+                    keys: { p256dh: sub.p256dh, auth: sub.auth },
+                  },
+                  pushPayload,
+                ),
+              ),
+            );
+
+            let anyDelivered = false;
+            let lastError: string | undefined;
+
+            for (let i = 0; i < results.length; i++) {
+              const r = results[i];
+              if (r.status === "fulfilled") {
+                anyDelivered = true;
+              } else {
+                const statusCode = r.reason?.statusCode;
+                if (statusCode === 410 || statusCode === 404) {
+                  await supabase
+                    .from("push_subscriptions")
+                    .delete()
+                    .eq("endpoint", subs[i].endpoint);
+                } else {
+                  lastError = r.reason?.message ?? String(r.reason);
+                }
+              }
+            }
+
+            if (!anyDelivered && lastError) {
+              throw new Error(lastError);
             }
           });
         }
@@ -104,18 +158,18 @@ Deno.serve(async () => {
 async function sendWithLog(
   event: { id: string; user_id: string },
   channel: "email" | "web_push",
-  fn: () => Promise<void>
+  fn: () => Promise<void>,
 ) {
-  // Deduplication check
   const { data: existing } = await supabase
     .from("reminder_notifications_log")
     .select("id")
     .eq("event_id", event.id)
-    .eq("channel",  channel)
-    .eq("status",   "sent")
+    .eq("channel", channel)
+    .eq("status", "sent")
+    .limit(1)
     .maybeSingle();
 
-  if (existing) return; // already sent
+  if (existing) return;
 
   let status: "sent" | "failed" = "failed";
   let errorMsg: string | undefined;
@@ -129,8 +183,8 @@ async function sendWithLog(
   }
 
   await supabase.from("reminder_notifications_log").insert({
-    user_id:   event.user_id,
-    event_id:  event.id,
+    user_id: event.user_id,
+    event_id: event.id,
     channel,
     status,
     error_msg: errorMsg ?? null,
@@ -142,16 +196,15 @@ async function sendEmail(to: string, subject: string, body: string) {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) throw new Error("RESEND_API_KEY not set");
 
-  // Free Resend accounts must use onboarding@resend.dev as from address.
-  // Once you verify a domain in Resend, set RESEND_FROM_EMAIL secret to
-  // "StudyTraka <reminders@yourdomain.com>"
   const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "StudyTraka <onboarding@resend.dev>";
 
   const res = await fetch("https://api.resend.com/emails", {
-    method:  "POST",
+    method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from, to: [to], subject,
+      from,
+      to: [to],
+      subject,
       text: body,
       html: `
         <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px 24px;background:#fff;border-radius:12px;border:1px solid #e5e7eb">
@@ -169,69 +222,4 @@ async function sendEmail(to: string, subject: string, body: string) {
     }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
-}
-
-// ── Web Push via VAPID ────────────────────────────────────────────────────────
-async function sendWebPush(
-  sub: { endpoint: string; p256dh: string; auth: string },
-  payload: string
-) {
-  const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
-  const vapidPublicKey  = Deno.env.get("NEXT_PUBLIC_VAPID_PUBLIC_KEY");
-  const vapidEmail      = Deno.env.get("VAPID_EMAIL") ?? "mailto:admin@studytraka.com";
-
-  if (!vapidPrivateKey || !vapidPublicKey) throw new Error("VAPID keys not set");
-
-  // Build VAPID JWT
-  const origin  = new URL(sub.endpoint).origin;
-  const now_sec = Math.floor(Date.now() / 1000);
-
-  const header  = { alg: "ES256", typ: "JWT" };
-  const claims  = { aud: origin, exp: now_sec + 3600, sub: vapidEmail };
-
-  const b64u = (obj: object) =>
-    btoa(JSON.stringify(obj)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-
-  const unsignedJwt = `${b64u(header)}.${b64u(claims)}`;
-
-  // Import private key
-  const privKeyBytes = Uint8Array.from(atob(vapidPrivateKey), (c) => c.charCodeAt(0));
-  const cryptoKey    = await crypto.subtle.importKey(
-    "pkcs8", privKeyBytes.buffer,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false, ["sign"]
-  );
-
-  const sig = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    cryptoKey,
-    new TextEncoder().encode(unsignedJwt)
-  );
-  const jwt = `${unsignedJwt}.${btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")}`;
-
-  const vapidHeader = `vapid t=${jwt},k=${vapidPublicKey}`;
-
-  // Encrypt payload
-  const p256dh = Uint8Array.from(atob(sub.p256dh), (c) => c.charCodeAt(0));
-  const auth   = Uint8Array.from(atob(sub.auth),   (c) => c.charCodeAt(0));
-
-  const encoded = new TextEncoder().encode(payload);
-
-  const res = await fetch(sub.endpoint, {
-    method:  "POST",
-    headers: {
-      Authorization:    vapidHeader,
-      "Content-Type":   "application/octet-stream",
-      "Content-Length": String(encoded.length),
-      TTL:              "86400",
-    },
-    body: encoded,
-  });
-
-  // 410 Gone = subscription expired, ignore
-  if (res.status === 410 || res.status === 404) {
-    await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-    return;
-  }
-  if (!res.ok) throw new Error(`Push endpoint ${res.status}: ${await res.text()}`);
 }

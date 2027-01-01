@@ -36,9 +36,32 @@ export async function createScheduleEvent(
 
   if (!user) return { success: false, error: "Unauthorized" };
 
+  const {
+    title,
+    event_type,
+    course_id,
+    start_time,
+    end_time,
+    color,
+    confirmed,
+    description,
+    location,
+  } = input;
+
   const { data, error } = await supabase
     .from("schedule_events")
-    .insert({ user_id: user.id, ...input, confirmed: input.confirmed ?? false })
+    .insert({
+      user_id: user.id,
+      title,
+      event_type,
+      course_id,
+      start_time,
+      end_time,
+      color,
+      confirmed: confirmed ?? false,
+      description: description ?? null,
+      location: location ?? null,
+    })
     .select(`*, course:courses(id, code, title)`)
     .single();
 
@@ -62,9 +85,22 @@ export async function updateScheduleEvent(
 
   if (!user) return { success: false, error: "Unauthorized" };
 
+  const updateFields: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (input.title !== undefined) updateFields.title = input.title;
+  if (input.event_type !== undefined) updateFields.event_type = input.event_type;
+  if (input.course_id !== undefined) updateFields.course_id = input.course_id;
+  if (input.start_time !== undefined) updateFields.start_time = input.start_time;
+  if (input.end_time !== undefined) updateFields.end_time = input.end_time;
+  if (input.color !== undefined) updateFields.color = input.color;
+  if (input.confirmed !== undefined) updateFields.confirmed = input.confirmed;
+  if (input.description !== undefined) updateFields.description = input.description;
+  if (input.location !== undefined) updateFields.location = input.location;
+
   const { error } = await supabase
     .from("schedule_events")
-    .update({ ...input, updated_at: new Date().toISOString() })
+    .update(updateFields)
     .eq("id", id)
     .eq("user_id", user.id);
 

@@ -168,6 +168,26 @@ export async function getEventReminderOverride(
   return data ?? null;
 }
 
+// ── Delete per-event override (revert to default) ─────────────────────────────
+export async function deleteEventReminderOverride(
+  eventId: string,
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Unauthorized" };
+
+  const { error } = await supabase
+    .from("event_reminder_overrides")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("event_id", eventId);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
 // ── Get upcoming events for dashboard reminders panel (next 7 days) ───────────
 // Also joins event_reminder_overrides so reminder_minutes_before is available
 // on each event for the ReminderBadge in AgendaView.
@@ -194,21 +214,27 @@ export async function getUpcomingEvents() {
 
     supabase
       .from("event_reminder_overrides")
-      .select("event_id, minutes_before")
+      .select("event_id, minutes_before, email_enabled, web_push_enabled")
       .eq("user_id", user.id),
   ]);
 
   const events = eventsRes.data ?? [];
   const overrides = overridesRes.data ?? [];
 
-  // Build a lookup map: event_id → minutes_before
-  const overrideMap = new Map<string, number>(
-    overrides.map((o) => [o.event_id, o.minutes_before]),
+  // Build a lookup map: event_id → override
+  const overrideMap = new Map(
+    overrides.map((o) => [o.event_id, o]),
   );
 
-  // Attach reminder_minutes_before to each event
-  return events.map((event) => ({
-    ...event,
-    reminder_minutes_before: overrideMap.get(event.id) ?? null,
-  }));
+  // Attach reminder_minutes_before and reminder_muted to each event
+  return events.map((event) => {
+    const ov = overrideMap.get(event.id);
+    return {
+      ...event,
+      reminder_minutes_before: ov?.minutes_before ?? null,
+      reminder_muted: Boolean(
+        ov && ov.email_enabled === false && ov.web_push_enabled === false,
+      ),
+    };
+  });
 }

@@ -124,7 +124,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [eventsRes, coursesRes, prefs] = await Promise.all([
+      const [eventsRes, coursesRes, overridesRes, prefs] = await Promise.all([
         supabase
           .from("schedule_events")
           .select("*, course:courses(id, code, title)")
@@ -135,10 +135,29 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
           .select("*")
           .eq("user_id", userId)
           .order("code", { ascending: true }),
+        supabase
+          .from("event_reminder_overrides")
+          .select("event_id, minutes_before, email_enabled, web_push_enabled")
+          .eq("user_id", userId),
         getReminderPreferences(),
       ]);
 
-      setEvents(eventsRes.data ?? []);
+      const overrideMap = new Map(
+        (overridesRes.data ?? []).map((o) => [o.event_id, o]),
+      );
+
+      const enrichedEvents = (eventsRes.data ?? []).map((ev) => {
+        const ov = overrideMap.get(ev.id);
+        return {
+          ...ev,
+          reminder_minutes_before: ov?.minutes_before ?? null,
+          reminder_muted: Boolean(
+            ov && ov.email_enabled === false && ov.web_push_enabled === false,
+          ),
+        };
+      });
+
+      setEvents(enrichedEvents);
       setCourses(coursesRes.data ?? []);
       setPreferences(prefs);
     } finally {
@@ -164,15 +183,37 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
           filter: `user_id=eq.${userId}`,
         },
         () => {
-          // Re-fetch events only (fast path)
-          supabase
-            .from("schedule_events")
-            .select("*, course:courses(id, code, title)")
-            .eq("user_id", userId)
-            .order("start_time", { ascending: true })
-            .then(({ data }) => {
-              if (data) setEvents(data);
-            });
+          // Re-fetch events + overrides on change
+          Promise.all([
+            supabase
+              .from("schedule_events")
+              .select("*, course:courses(id, code, title)")
+              .eq("user_id", userId)
+              .order("start_time", { ascending: true }),
+            supabase
+              .from("event_reminder_overrides")
+              .select("event_id, minutes_before, email_enabled, web_push_enabled")
+              .eq("user_id", userId),
+          ]).then(([eventsRes, overridesRes]) => {
+            if (!eventsRes.data) return;
+            const overrideMap = new Map(
+              (overridesRes.data ?? []).map((o) => [o.event_id, o]),
+            );
+            setEvents(
+              eventsRes.data.map((ev) => {
+                const ov = overrideMap.get(ev.id);
+                return {
+                  ...ev,
+                  reminder_minutes_before: ov?.minutes_before ?? null,
+                  reminder_muted: Boolean(
+                    ov &&
+                      ov.email_enabled === false &&
+                      ov.web_push_enabled === false,
+                  ),
+                };
+              }),
+            );
+          });
         },
       )
       .subscribe();

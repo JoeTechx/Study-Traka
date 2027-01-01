@@ -63,15 +63,26 @@ interface AgendaViewProps {
 // Shows whenever preferences exist with a timing set — regardless of channels
 
 function ReminderBadge({
+  event,
   preferences,
 }: {
+  event: ScheduleEvent;
   preferences: ReminderPreferences | null;
 }) {
-  // Show badge as long as preferences exist and has a timing value
-  if (!preferences) return null;
-  if (!preferences.email_enabled && !preferences.web_push_enabled) return null;
+  if (event.reminder_muted) {
+    return (
+      <span className="inline-flex items-center gap-0.5 text-[0.58rem] text-gray-400 font-medium bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded-full shrink-0">
+        Muted
+      </span>
+    );
+  }
 
-  const mins = preferences.default_minutes_before ?? 30;
+  const hasGlobalChannel =
+    preferences?.email_enabled || preferences?.web_push_enabled;
+  if (!hasGlobalChannel && event.reminder_minutes_before == null) return null;
+
+  const mins =
+    event.reminder_minutes_before ?? preferences?.default_minutes_before ?? 30;
   const label = mins >= 60 ? `${mins / 60}h before` : `${mins}m before`;
 
   return (
@@ -213,7 +224,7 @@ export function AgendaView({
                 {event.location}
               </span>
             )}
-            <ReminderBadge preferences={preferences} />
+            <ReminderBadge event={event} preferences={preferences} />
           </div>
         </div>
 
@@ -310,7 +321,7 @@ export function AgendaView({
                     Confirmed
                   </span>
                 )}
-                <ReminderBadge preferences={preferences} />
+                <ReminderBadge event={event} preferences={preferences} />
               </div>
             </div>
           </div>

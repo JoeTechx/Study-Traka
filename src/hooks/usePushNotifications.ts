@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   savePushSubscription,
   deletePushSubscription,
@@ -7,6 +7,14 @@ import { toast } from "sonner";
 
 type PushStatus = "unsupported" | "denied" | "granted" | "default" | "loading";
 
+async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
+  const existing = await navigator.serviceWorker.getRegistration("/sw.js");
+  if (!existing) {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  }
+  return await navigator.serviceWorker.ready;
+}
+
 export function usePushNotifications() {
   const [status, setStatus] = useState<PushStatus>("loading");
   const [subscription, setSubscription] = useState<PushSubscription | null>(
@@ -14,51 +22,68 @@ export function usePushNotifications() {
   );
 
   useEffect(() => {
+    let mounted = true;
+
     async function checkPermission() {
-      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-        setStatus("unsupported");
+      if (
+        typeof window === "undefined" ||
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
+        if (mounted) setStatus("unsupported");
         return;
       }
 
       const permission = Notification.permission;
       if (permission === "denied") {
-        setStatus("denied");
-      } else if (permission === "granted") {
-        // Check if we already have a subscription
-        const registration = await navigator.serviceWorker.ready;
+        if (mounted) setStatus("denied");
+        return;
+      }
+
+      try {
+        const registration = await ensureServiceWorkerRegistration();
         const existingSub = await registration.pushManager.getSubscription();
-        if (existingSub) {
+        if (!mounted) return;
+
+        if (permission === "granted" && existingSub) {
           setSubscription(existingSub);
           setStatus("granted");
         } else {
           setStatus("default");
         }
-      } else {
-        setStatus("default");
+      } catch (err) {
+        console.error("Service worker check error:", err);
+        if (mounted) setStatus("unsupported");
       }
     }
 
     checkPermission();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const subscribe = async (): Promise<boolean> => {
+  const subscribe = useCallback(async (): Promise<boolean> => {
     try {
-      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+      if (
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
         toast.error("Push notifications are not supported in this browser");
         return false;
       }
 
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setStatus("denied");
+        setStatus(permission === "denied" ? "denied" : "default");
         toast.error("Notification permission denied");
         return false;
       }
 
-      // Get service worker registration
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await ensureServiceWorkerRegistration();
 
-      // Subscribe to push notifications
       const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
       if (!vapidPublicKey) {
         console.error("VAPID public key not configured");
@@ -66,14 +91,16 @@ export function usePushNotifications() {
         return false;
       }
 
-      const sub = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(
-          vapidPublicKey,
-        ) as BufferSource,
-      });
+      let sub = await registration.pushManager.getSubscription();
+      if (!sub) {
+        sub = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(
+            vapidPublicKey,
+          ) as BufferSource,
+        });
+      }
 
-      // Save subscription to database
       const keys = sub.toJSON().keys;
       if (!keys?.p256dh || !keys?.auth) {
         toast.error("Failed to get subscription keys");
@@ -92,7 +119,7 @@ export function usePushNotifications() {
         toast.success("Browser notifications enabled");
         return true;
       } else {
-        toast.error("Failed to save subscription");
+        toast.error(result.error || "Failed to save subscription");
         return false;
       }
     } catch (error) {
@@ -100,17 +127,23 @@ export function usePushNotifications() {
       toast.error("Failed to enable notifications");
       return false;
     }
-  };
+  }, []);
 
-  const unsubscribe = async (): Promise<boolean> => {
+  const unsubscribe = useCallback(async (): Promise<boolean> => {
     try {
-      if (!subscription) return true;
+      let targetSub = subscription;
+      if (!targetSub && "serviceWorker" in navigator) {
+        const registration = await ensureServiceWorkerRegistration();
+        targetSub = await registration.pushManager.getSubscription();
+      }
 
-      // Unsubscribe from push service
-      await subscription.unsubscribe();
+      if (!targetSub) {
+        setStatus("default");
+        return true;
+      }
 
-      // Delete from database
-      await deletePushSubscription(subscription.endpoint);
+      await targetSub.unsubscribe();
+      await deletePushSubscription(targetSub.endpoint);
 
       setSubscription(null);
       setStatus("default");
@@ -121,7 +154,7 @@ export function usePushNotifications() {
       toast.error("Failed to disable notifications");
       return false;
     }
-  };
+  }, [subscription]);
 
   return {
     status,
@@ -131,7 +164,6 @@ export function usePushNotifications() {
   };
 }
 
-// Helper function to convert VAPID key
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");

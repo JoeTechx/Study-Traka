@@ -29,6 +29,8 @@ export interface ScheduleEvent {
     code: string;
     title: string;
   };
+  reminder_minutes_before?: number | null;
+  reminder_muted?: boolean;
 }
 
 export interface CreateScheduleEventInput {

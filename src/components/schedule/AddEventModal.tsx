@@ -8,6 +8,7 @@ import {
   BookOpen,
   Tag,
   CheckCircle,
+  Bell,
 } from "lucide-react";
 import type {
   ScheduleEvent,
@@ -20,6 +21,11 @@ import {
   createScheduleEvent,
   updateScheduleEvent,
 } from "@/lib/supabase/scheduleActions";
+import {
+  getEventReminderOverride,
+  upsertEventReminderOverride,
+  deleteEventReminderOverride,
+} from "@/lib/supabase/reminderActions";
 import { toast } from "sonner";
 
 interface AddEventModalProps {
@@ -45,6 +51,18 @@ const COLOR_OPTIONS: { value: EventColor; hex: string; bg: string }[] = [
   { value: "red", hex: "#EF4444", bg: "#FEE2E2" },
   { value: "pink", hex: "#EC4899", bg: "#FCE7F3" },
   { value: "orange", hex: "#F97316", bg: "#FFEDD5" },
+];
+
+const REMINDER_OPTIONS = [
+  { value: "default", label: "Use default reminder setting" },
+  { value: "5", label: "5 minutes before" },
+  { value: "10", label: "10 minutes before" },
+  { value: "15", label: "15 minutes before" },
+  { value: "30", label: "30 minutes before" },
+  { value: "60", label: "1 hour before" },
+  { value: "120", label: "2 hours before" },
+  { value: "1440", label: "1 day before" },
+  { value: "none", label: "No reminder (muted)" },
 ];
 
 function toLocalDatetimeValue(isoString: string): string {
@@ -106,6 +124,32 @@ export function AddEventModal({
   const [form, setForm] = useState(() =>
     buildInitialForm(editEvent, initialDate),
   );
+  const [reminderChoice, setReminderChoice] = useState<string>(() => {
+    if (editEvent?.reminder_muted) return "none";
+    if (editEvent?.reminder_minutes_before != null) {
+      return String(editEvent.reminder_minutes_before);
+    }
+    return "default";
+  });
+
+  useEffect(() => {
+    if (!editEvent) return;
+    let active = true;
+    getEventReminderOverride(editEvent.id).then((override) => {
+      if (!active || !override) return;
+      if (
+        override.email_enabled === false &&
+        override.web_push_enabled === false
+      ) {
+        setReminderChoice("none");
+      } else {
+        setReminderChoice(String(override.minutes_before));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [editEvent]);
 
   // Escape to close
   useEffect(() => {
@@ -159,11 +203,37 @@ export function AddEventModal({
       location: form.location || null,
     };
 
-    const result = editEvent
-      ? await updateScheduleEvent(editEvent.id, payload)
-      : await createScheduleEvent(payload);
+    let result: { success: boolean; error?: string; data?: ScheduleEvent };
+    if (editEvent) {
+      result = await updateScheduleEvent(editEvent.id, payload);
+    } else {
+      result = await createScheduleEvent(payload);
+    }
 
     if (result.success) {
+      const targetEventId = editEvent?.id ?? result.data?.id;
+      if (targetEventId) {
+        if (reminderChoice === "default") {
+          if (editEvent) {
+            await deleteEventReminderOverride(targetEventId);
+          }
+        } else if (reminderChoice === "none") {
+          await upsertEventReminderOverride(targetEventId, {
+            minutes_before: 30,
+            email_enabled: false,
+            web_push_enabled: false,
+          });
+        } else {
+          const mins = parseInt(reminderChoice, 10);
+          if (!isNaN(mins) && mins >= 1) {
+            await upsertEventReminderOverride(targetEventId, {
+              minutes_before: mins,
+              email_enabled: null,
+              web_push_enabled: null,
+            });
+          }
+        }
+      }
       toast.success(editEvent ? "Event updated" : "Event created");
       onClose();
     } else {
@@ -254,6 +324,7 @@ export function AddEventModal({
               Course (optional)
             </label>
             <select
+              aria-label="Course"
               value={form.course_id}
               onChange={(e) => set("course_id", e.target.value)}
               className="w-full px-3.5 py-2.5 text-[0.85rem] border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white transition-all"
@@ -262,6 +333,26 @@ export function AddEventModal({
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} — {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Per-event reminder */}
+          <div>
+            <label className="block text-[0.75rem] font-medium text-gray-700 mb-1.5">
+              <Bell className="w-3.5 h-3.5 inline mr-1.5 text-gray-400" />
+              Reminder
+            </label>
+            <select
+              aria-label="Reminder timing"
+              value={reminderChoice}
+              onChange={(e) => setReminderChoice(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-[0.85rem] border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white transition-all"
+            >
+              {REMINDER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
             </select>
