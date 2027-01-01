@@ -14,6 +14,48 @@ interface UserProfileProps {
   user: User;
 }
 
+function Avatar({
+  size,
+  avatarUrl,
+  imgError,
+  firstName,
+  initials,
+  onError,
+}: {
+  size: number;
+  avatarUrl: string;
+  imgError: boolean;
+  firstName: string;
+  initials: string;
+  onError: () => void;
+}) {
+  return (
+    <div
+      className="rounded-full overflow-hidden bg-indigo-100 shrink-0 flex items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      {avatarUrl && !imgError ? (
+        <Image
+          src={avatarUrl}
+          alt={firstName}
+          width={size}
+          height={size}
+          className="object-cover w-full h-full"
+          onError={onError}
+          unoptimized
+        />
+      ) : (
+        <span
+          className="bg-indigo-600 text-white font-semibold w-full h-full flex items-center justify-center"
+          style={{ fontSize: size * 0.35 }}
+        >
+          {initials}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function UserProfile({ user }: UserProfileProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -108,35 +150,6 @@ export default function UserProfile({ user }: UserProfileProps) {
     });
   };
 
-  // ── Avatar component — shared between button and dropdown ─────────────────
-  function Avatar({ size }: { size: number }) {
-    return (
-      <div
-        className="rounded-full overflow-hidden bg-indigo-100 shrink-0 flex items-center justify-center"
-        style={{ width: size, height: size }}
-      >
-        {avatarUrl && !imgError ? (
-          <Image
-            src={avatarUrl}
-            alt={firstName}
-            width={size}
-            height={size}
-            className="object-cover w-full h-full"
-            onError={() => setImgError(true)}
-            unoptimized // avoids caching stale avatar after upload
-          />
-        ) : (
-          <span
-            className="bg-indigo-600 text-white font-semibold w-full h-full flex items-center justify-center"
-            style={{ fontSize: size * 0.35 }}
-          >
-            {initials}
-          </span>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="relative" ref={dropdownRef}>
       {/* Trigger button */}
@@ -144,7 +157,14 @@ export default function UserProfile({ user }: UserProfileProps) {
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
       >
-        <Avatar size={32} />
+        <Avatar
+          size={32}
+          avatarUrl={avatarUrl}
+          imgError={imgError}
+          firstName={firstName}
+          initials={initials}
+          onError={() => setImgError(true)}
+        />
         <span className="text-sm font-medium text-gray-700 hidden sm:block">
           {firstName}
         </span>
@@ -165,7 +185,14 @@ export default function UserProfile({ user }: UserProfileProps) {
           >
             {/* User info */}
             <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
-              <Avatar size={36} />
+              <Avatar
+                size={36}
+                avatarUrl={avatarUrl}
+                imgError={imgError}
+                firstName={firstName}
+                initials={initials}
+                onError={() => setImgError(true)}
+              />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">
                   {fullName || firstName}

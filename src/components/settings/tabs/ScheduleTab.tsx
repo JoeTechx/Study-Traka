@@ -20,7 +20,6 @@ import {
 import {
   getReminderPreferences,
   upsertReminderPreferences,
-  type ReminderPreferences,
 } from "@/lib/supabase/reminderActions";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import {
@@ -137,8 +136,6 @@ export function ScheduleTab({ schedulePrefs, userEmail }: ScheduleTabProps) {
   );
 
   // ── Reminder preferences (notifications) ─────────────────────────────────
-  const [reminderPrefs, setReminderPrefs] =
-    useState<ReminderPreferences | null>(null);
   const [emailEnabled, setEmailEnabled] = useState(true);
   const [webPushEnabled, setWebPushEnabled] = useState(false);
   const [emailOverride, setEmailOverride] = useState("");
@@ -153,7 +150,6 @@ export function ScheduleTab({ schedulePrefs, userEmail }: ScheduleTabProps) {
   useEffect(() => {
     async function fetchReminders() {
       const prefs = await getReminderPreferences();
-      setReminderPrefs(prefs);
       if (prefs) {
         setEmailEnabled(prefs.email_enabled);
         setWebPushEnabled(prefs.web_push_enabled);
@@ -169,21 +165,6 @@ export function ScheduleTab({ schedulePrefs, userEmail }: ScheduleTabProps) {
     }
     fetchReminders();
   }, []);
-
-  // ── Update schedule prefs when prop changes ──────────────────────────────
-  useEffect(() => {
-    if (!schedulePrefs) return;
-    setDefaultView(schedulePrefs.default_view);
-    setDateFormat(schedulePrefs.date_format);
-    setTimeFormat(schedulePrefs.time_format);
-    setWeekStart(schedulePrefs.week_start);
-    setTimezone(schedulePrefs.timezone);
-    setWorkStart(String(schedulePrefs.work_start));
-    setWorkEnd(String(schedulePrefs.work_end));
-    setWeekNumbers(schedulePrefs.show_week_numbers);
-    setShowDeclined(schedulePrefs.show_declined);
-    setHighlightToday(schedulePrefs.highlight_today);
-  }, [schedulePrefs]);
 
   const handleTimingSelect = (val: number) => {
     if (val === -1) {

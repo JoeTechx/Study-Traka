@@ -33,16 +33,25 @@ export default function CoursesPage() {
     }
   }, [])
 
-  useEffect(() => {
-    loadCourses();
-  }, []);
-
   const loadCourses = async () => {
     setIsLoading(true);
     const data = await getCourses();
     setCourses(data);
     setIsLoading(false);
   };
+
+  useEffect(() => {
+    let active = true;
+    getCourses().then((data) => {
+      if (active) {
+        setCourses(data);
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleModalClose = () => {
     setIsModalOpen(false);
@@ -102,7 +111,13 @@ export default function CoursesPage() {
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {courses.map((course) => (
-                <CourseCard key={course.id} course={course} />
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  onDeleted={(id) =>
+                    setCourses((prev) => prev.filter((c) => c.id !== id))
+                  }
+                />
               ))}
             </div>
 

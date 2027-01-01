@@ -1,11 +1,9 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect } from "react";
 import { format, isSameDay, isToday } from "date-fns";
-import { CheckCircle, ChevronUp, ChevronDown } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import type { ScheduleEvent } from "@/types/schedule";
-import { deleteScheduleEvent, toggleEventConfirmed } from "@/lib/supabase/scheduleActions";
-import { toast } from "sonner";
 
 const EVENT_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
   purple: { bg: "#EDE9FE", text: "#6D28D9", border: "#C4B5FD" },
@@ -186,7 +184,7 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
                 No events
               </p>
               <p className="text-[0.7rem] text-gray-300 mt-0.5">
-                Tap "+ Add Event" to schedule
+                Tap &quot;+ Add Event&quot; to schedule
               </p>
             </div>
           )}

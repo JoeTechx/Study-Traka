@@ -8,9 +8,10 @@ import type { Course } from "@/types/courses";
 
 interface CourseCardProps {
   course: Course;
+  onDeleted?: (id: string) => void;
 }
 
-export function CourseCard({ course }: CourseCardProps) {
+export function CourseCard({ course, onDeleted }: CourseCardProps) {
   const [showMenu, setShowMenu] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -24,6 +25,7 @@ export function CourseCard({ course }: CourseCardProps) {
 
     if (result.success) {
       toast.success("Course deleted successfully");
+      onDeleted?.(course.id);
     } else {
       toast.error(result.error || "Failed to delete course");
     }

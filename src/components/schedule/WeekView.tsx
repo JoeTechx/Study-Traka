@@ -195,7 +195,7 @@ function EventChip({ event, style, onEdit }: EventChipProps) {
               <button
                 onClick={handleDelete}
                 disabled={loading}
-                className="cursor-pointerw-full px-3 py-1.5 text-left text-[0.75rem] text-red-500 hover:bg-red-50 font-medium"
+                className="cursor-pointer w-full px-3 py-1.5 text-left text-[0.75rem] text-red-500 hover:bg-red-50 font-medium"
               >
                 🗑 Delete
               </button>

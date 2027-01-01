@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X, Calendar as CalendarIcon } from "lucide-react";
 import { upsertCountdown } from "@/lib/supabase/countdownActions";
 import { toast } from "sonner";
@@ -13,6 +13,16 @@ interface SetCountdownModalProps {
   currentDate?: Date | null;
 }
 
+function toLocalDateInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function toLocalTimeInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function SetCountdownModal({
   isOpen,
   onClose,
@@ -21,26 +31,16 @@ export function SetCountdownModal({
   currentDate,
 }: SetCountdownModalProps) {
   const [title, setTitle] = useState(currentTitle);
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("09:00");
+  const [date, setDate] = useState(() => {
+    if (currentDate) return toLocalDateInput(currentDate);
+    const futureDate = new Date();
+    futureDate.setMonth(futureDate.getMonth() + 3);
+    return toLocalDateInput(futureDate);
+  });
+  const [time, setTime] = useState(() =>
+    currentDate ? toLocalTimeInput(currentDate) : "09:00",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setTitle(currentTitle);
-      if (currentDate) {
-        const dateStr = currentDate.toISOString().split("T")[0];
-        const timeStr = currentDate.toTimeString().slice(0, 5);
-        setDate(dateStr);
-        setTime(timeStr);
-      } else {
-        // Set default to 3 months from now
-        const futureDate = new Date();
-        futureDate.setMonth(futureDate.getMonth() + 3);
-        setDate(futureDate.toISOString().split("T")[0]);
-      }
-    }
-  }, [isOpen, currentTitle, currentDate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -71,31 +71,24 @@ export function ReminderSettingsModal({
 
   const { status: pushStatus, subscribe, unsubscribe } = usePushNotifications();
 
-  const [form, setForm] = useState({
-    email_enabled: true,
-    web_push_enabled: false,
-    email_override: "",
-    default_minutes_before: 30,
-    custom_minutes: "",
-  });
-  const [showCustom, setShowCustom] = useState(false);
+  const isPresetInit = preferences
+    ? TIMING_OPTIONS.some(
+        (o) =>
+          o.value === preferences.default_minutes_before && o.value !== -1,
+      )
+    : true;
 
-  useEffect(() => {
-    if (!preferences) return;
-    const isPreset = TIMING_OPTIONS.some(
-      (o) => o.value === preferences.default_minutes_before && o.value !== -1,
-    );
-    setShowCustom(!isPreset);
-    setForm({
-      email_enabled: preferences.email_enabled,
-      web_push_enabled: preferences.web_push_enabled,
-      email_override: preferences.email_override ?? "",
-      default_minutes_before: preferences.default_minutes_before,
-      custom_minutes: !isPreset
+  const [form, setForm] = useState({
+    email_enabled: preferences?.email_enabled ?? true,
+    web_push_enabled: preferences?.web_push_enabled ?? false,
+    email_override: preferences?.email_override ?? "",
+    default_minutes_before: preferences?.default_minutes_before ?? 30,
+    custom_minutes:
+      preferences && !isPresetInit
         ? String(preferences.default_minutes_before)
         : "",
-    });
-  }, [preferences, isOpen]);
+  });
+  const [showCustom, setShowCustom] = useState(!isPresetInit);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -138,28 +138,28 @@ export function ProgressCard({ readingList, courses }: ProgressCardProps) {
         {/* Circular Progress */}
         <div className="relative w-35 h-35 sm:w-40 sm:h-40 lg:w-45 lg:h-45 shrink-0">
           {/* Main progress circle */}
-          <svg className="w-full h-full transform -rotate-90">
+          <svg viewBox="0 0 160 160" className="w-full h-full transform -rotate-90">
             {/* Background track */}
             <circle
-              cx="50%"
-              cy="50%"
-              r="35%"
+              cx="80"
+              cy="80"
+              r="64"
               stroke={progressColor.bg}
-              strokeWidth="14"
-              className="stroke-[10px] transition-colors duration-500"
+              strokeWidth="12"
+              className="transition-colors duration-500"
               fill="none"
             />
             {/* Progress arc */}
             <circle
-              cx="50%"
-              cy="50%"
-              r="35%"
+              cx="80"
+              cy="80"
+              r="64"
               stroke={progressColor.color}
-              strokeWidth="14"
-              className="stroke-[10px] transition-all duration-1000 ease-out"
+              strokeWidth="12"
+              className="transition-all duration-1000 ease-out"
               fill="none"
-              strokeDasharray={`${2 * Math.PI * 70}`}
-              strokeDashoffset={`${2 * Math.PI * 70 * (1 - stats.percentage / 100)}`}
+              strokeDasharray={2 * Math.PI * 64}
+              strokeDashoffset={2 * Math.PI * 64 * (1 - stats.percentage / 100)}
               strokeLinecap="round"
             />
           </svg>
@@ -205,7 +205,7 @@ export function ProgressCard({ readingList, courses }: ProgressCardProps) {
                   style={{ backgroundColor: progressColor.color }}
                 ></div>
                 <p className="text-xs sm:text-sm text-gray-600">
-                  Topics you've studied
+                  Topics you&apos;ve studied
                 </p>
               </div>
               <p className="text-[1.89rem] font-bold text-gray-900">

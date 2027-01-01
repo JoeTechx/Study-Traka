@@ -8,10 +8,7 @@ import {
 } from "@/lib/supabase/reminderActions";
 import { DashboardContent } from "@/components/dashboard/DashboardContent";
 import { StarredPanel } from "@/components/dashboard/StarredPanel";
-import {
-  RemindersPanel,
-  type ReminderPreferences,
-} from "@/components/dashboard/RemindersPanel";
+import { RemindersPanel } from "@/components/dashboard/RemindersPanel";
 
 import type { Metadata } from "next";
 
@@ -52,14 +49,14 @@ export default async function DashboardPage() {
     ]);
 
   return (
-    <div className="flex w-[95%]">
+    <div className="flex flex-col xl:flex-row w-full">
       {/* Left: Reading list table */}
       <div className="flex-1 min-w-0">
         <DashboardContent readingList={readingList} courses={courses} />
       </div>
 
       {/* Right: Reminders + Starred */}
-      <div className="w-80 shrink-0 pt-8 flex flex-col gap-5">
+      <div className="w-full xl:w-80 shrink-0 px-4 sm:px-6 lg:px-8 xl:pl-0 xl:pr-6 pb-8 xl:pt-8 flex flex-col gap-5">
         <RemindersPanel
           upcomingEvents={upcomingEvents}
           reminderPrefs={reminderPrefs}

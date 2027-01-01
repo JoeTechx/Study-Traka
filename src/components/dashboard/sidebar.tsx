@@ -8,7 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Home, BookOpen, PlayCircle, FileText,
   Calendar, HelpCircle, Settings,
-  ChevronLeft, ChevronRight, LogOut,
+  ChevronLeft, ChevronRight, LogOut, Menu, X,
 } from "lucide-react";
 import { CountdownTimer } from "./countdownTimer";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ export function DashboardSidebar({
   children,
 }: DashboardSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const pathname  = usePathname();
   const router    = useRouter();
@@ -86,22 +87,59 @@ export function DashboardSidebar({
   };
 
   return (
-    <>
+    <div className="flex flex-col md:flex-row flex-1 min-w-0">
+      {/* Mobile top bar */}
+      <header className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-medium text-sm">
+            S
+          </div>
+          <span className="text-[0.95rem] font-semibold text-gray-900">
+            Study<span className="font-medium">Traka</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen((v) => !v)}
+          className="p-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        >
+          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </header>
+
+      {/* Mobile backdrop */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-30 md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
       <aside
         className={cn(
           "group fixed left-0 top-0 h-screen bg-white border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col z-40",
-          isCollapsed ? "w-20" : "w-72",
+          isCollapsed ? "w-72 md:w-20" : "w-72",
+          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         )}
       >
         <div className="flex flex-col h-full overflow-y-auto custom-scrollbar">
 
-          {/* Collapse toggle */}
+          {/* Collapse toggle (desktop) / Close (mobile) */}
           <div className="flex ml-auto items-center gap-2 p-4 pb-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="md:hidden w-7 h-7 rounded-md border border-gray-200 hover:bg-gray-100 flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Close menu"
+            >
+              <X className="w-4 h-4 text-gray-600" />
+            </button>
             <button
               type="button"
               title={isCollapsed ? "Expand" : "Collapse"}
               onClick={() => setIsCollapsed(!isCollapsed)}
-              className="w-7 h-7 rounded-md border border-gray-200 hover:bg-gray-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="hidden md:flex w-7 h-7 rounded-md border border-gray-200 hover:bg-gray-100 items-center justify-center transition-colors cursor-pointer"
               aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
               {isCollapsed
@@ -186,6 +224,7 @@ export function DashboardSidebar({
                   <Link
                     title={item.label}
                     href={item.href}
+                    onClick={() => setMobileOpen(false)}
                     className={cn(
                       "flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200",
                       isActive
@@ -279,9 +318,9 @@ export function DashboardSidebar({
       </aside>
 
       {/* Main content */}
-      <main className={cn("flex-1 transition-all duration-300 ease-in-out", isCollapsed ? "ml-20" : "ml-72")}>
+      <main className={cn("flex-1 min-w-0 transition-all duration-300 ease-in-out ml-0", isCollapsed ? "md:ml-20" : "md:ml-72")}>
         {children}
       </main>
-    </>
+    </div>
   );
 }

@@ -410,13 +410,15 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
       </div>
 
       {/* ── Modal ────────────────────────────────────────────────────────────── */}
-      <AddEventModal
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        courses={courses}
-        initialDate={initialDate}
-        editEvent={editEvent}
-      />
+      {isModalOpen && (
+        <AddEventModal
+          isOpen={isModalOpen}
+          onClose={closeModal}
+          courses={courses}
+          initialDate={initialDate}
+          editEvent={editEvent}
+        />
+      )}
     </div>
   );
 }

@@ -54,7 +54,6 @@ export function CountdownTimer({
   // Calculate time remaining
   useEffect(() => {
     if (!examDate) {
-      setTimeRemaining(null);
       return;
     }
 
@@ -100,6 +99,8 @@ export function CountdownTimer({
     return () => clearInterval(interval);
   }, [examDate]);
 
+  const activeTimeRemaining = examDate ? timeRemaining : null;
+
   const handleSetCountdown = async (date: Date, title: string) => {
     setExamDate(date);
     setExamTitle(title);
@@ -120,7 +121,7 @@ export function CountdownTimer({
     );
   }
 
-  if (!timeRemaining) {
+  if (!activeTimeRemaining) {
     return (
       <>
         <button
@@ -139,12 +140,14 @@ export function CountdownTimer({
             </div>
           )}
         </button>
-        <SetCountdownModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSet={handleSetCountdown}
-          currentTitle={examTitle}
-        />
+        {isModalOpen && (
+          <SetCountdownModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            onSet={handleSetCountdown}
+            currentTitle={examTitle}
+          />
+        )}
       </>
     );
   }
@@ -159,18 +162,20 @@ export function CountdownTimer({
           <div className="flex flex-col items-center">
             <AlertTriangle className="w-5 h-5 text-indigo-600 mb-1" />
             <div className="text-2xl font-bold text-[#000000]">
-              {timeRemaining.days}
+              {activeTimeRemaining.days}
             </div>
             <div className="text-xs text-[#000000]">days</div>
           </div>
         </button>
-        <SetCountdownModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSet={handleSetCountdown}
-          currentTitle={examTitle}
-          currentDate={examDate}
-        />
+        {isModalOpen && (
+          <SetCountdownModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            onSet={handleSetCountdown}
+            currentTitle={examTitle}
+            currentDate={examDate}
+          />
+        )}
       </>
     );
   }
@@ -192,7 +197,7 @@ export function CountdownTimer({
         <div className="grid grid-cols-3 gap-2 mb-3 border-t border-[#ffffff] pt-3">
           <div className="text-center flex flex-col items-center justify-center">
             <div className="text-2xl bg-[#ffffff]/60 mb-1 w-14 py-2.5 rounded-lg font-medium text-[#000000]">
-              {timeRemaining.months}
+              {activeTimeRemaining.months}
             </div>
             <div className="text-[0.6rem] text-[#000000] uppercase font-medium">
               Months
@@ -200,7 +205,7 @@ export function CountdownTimer({
           </div>
           <div className="text-center flex flex-col items-center justify-center">
             <div className="text-2xl bg-[#ffffff]/60 mb-1 w-14 py-2.5 rounded-lg font-medium text-[#000000]">
-              {timeRemaining.weeks}
+              {activeTimeRemaining.weeks}
             </div>
             <div className="text-[0.6rem] text-[#000000] uppercase font-medium">
               Weeks
@@ -208,7 +213,7 @@ export function CountdownTimer({
           </div>
           <div className="text-center flex flex-col items-center justify-center">
             <div className="text-2xl bg-[#ffffff]/60 mb-1 w-14 py-2.5 rounded-lg font-medium text-[#000000]">
-              {timeRemaining.days}
+              {activeTimeRemaining.days}
             </div>
             <div className="text-[0.6rem] text-[#000000] uppercase font-medium">
               Days
@@ -220,7 +225,7 @@ export function CountdownTimer({
         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#ffffff]">
           <div className="text-center">
             <div className="text-[0.9rem] font-medium text-[#000000]">
-              {timeRemaining.hours}
+              {activeTimeRemaining.hours}
             </div>
             <div className="text-[0.6rem] text-[#000000] font-medium">
               Hours
@@ -228,7 +233,7 @@ export function CountdownTimer({
           </div>
           <div className="text-center">
             <div className="text-[0.9rem] font-medium text-[#000000]">
-              {timeRemaining.minutes}
+              {activeTimeRemaining.minutes}
             </div>
             <div className="text-[0.6rem] text-[#000000] font-medium">
               Minutes
@@ -236,7 +241,7 @@ export function CountdownTimer({
           </div>
           <div className="text-center">
             <div className="text-[0.9rem] font-medium text-[#000000]">
-              {timeRemaining.seconds}
+              {activeTimeRemaining.seconds}
             </div>
             <div className="text-[0.6rem] text-[#000000] font-medium">
               Seconds
@@ -245,13 +250,15 @@ export function CountdownTimer({
         </div>
       </button>
 
-      <SetCountdownModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSet={handleSetCountdown}
-        currentTitle={examTitle}
-        currentDate={examDate}
-      />
+      {isModalOpen && (
+        <SetCountdownModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSet={handleSetCountdown}
+          currentTitle={examTitle}
+          currentDate={examDate}
+        />
+      )}
     </>
   );
 }

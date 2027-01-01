@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { MoreVertical, Star, Trash2, X, StarOff } from "lucide-react";
+import { MoreVertical, Star, Trash2, StarOff } from "lucide-react";
 import type { ReadingListItem, BorderColor } from "@/types/courses";
 import {
   toggleStarredItem,
   deleteReadingListItem,
-  updateBorderColor,
 } from "@/lib/supabase/readingListActions";
 import { toast } from "sonner";
 import { StarredModal } from "@/components/dashboard/StarredModal";

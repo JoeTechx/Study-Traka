@@ -35,14 +35,22 @@ const borderColors: { value: BorderColor; class: string; label: string }[] = [
   { value: "orange", class: "border-l-orange-500", label: "Orange" },
 ];
 
+function parseLocalDate(dateStr: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return new Date(`${dateStr}T00:00:00`);
+  }
+  return new Date(dateStr);
+}
+
 export function ReadingListTable({ items }: ReadingListTableProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Pagination
-  const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  // Pagination (clamp page when items shrink due to filtering or deletion)
+  const totalPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
   const currentItems = items.slice(startIndex, endIndex);
 
@@ -117,7 +125,7 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
           className="mx-auto mb-4"
         />
         <p className="text-gray-500 text-sm">
-          No topics added yet. Click "Add Courses" and start reading!
+          No topics added yet. Click &quot;Add topic&quot; and start reading!
         </p>
       </div>
     );
@@ -165,7 +173,7 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
                   <div className="text-[0.67rem] text-gray-900">{item.topic}</div>
                 </td>
                 <td className="px-6 py-3 whitespace-nowrap text-[0.67rem] text-gray-500">
-                  {format(new Date(item.class_date), "MMM dd, yyyy")}
+                  {format(parseLocalDate(item.class_date), "MMM dd, yyyy")}
                 </td>
                 <td className="px-6 py-3 whitespace-nowrap">
                   <input
@@ -282,8 +290,8 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+              disabled={safePage === 1}
               className="p-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               aria-label="Previous page"
             >
@@ -297,7 +305,7 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
                     key={page}
                     onClick={() => setCurrentPage(page)}
                     className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
-                      currentPage === page
+                      safePage === page
                         ? "bg-indigo-600 text-white"
                         : "text-gray-600 hover:bg-gray-100"
                     }`}
@@ -310,9 +318,9 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
 
             <button
               onClick={() =>
-                setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                setCurrentPage(Math.min(totalPages, safePage + 1))
               }
-              disabled={currentPage === totalPages}
+              disabled={safePage === totalPages}
               className="p-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1"
               aria-label="Next page"
             >

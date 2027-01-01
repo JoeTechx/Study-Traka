@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Bell,
   Mail,
@@ -118,31 +118,6 @@ export function NotificationsTab({
   const [savingExtras, setSavingExtras] = useState(false);
 
   const [bannerDismissed, setBannerDismissed] = useState(false);
-
-  // Update state when props change
-  useEffect(() => {
-    if (reminderPrefs) {
-      setEmailEnabled(reminderPrefs.email_enabled);
-      setPushEnabled(reminderPrefs.web_push_enabled);
-      setLeadTime(reminderPrefs.default_minutes_before);
-    }
-  }, [reminderPrefs]);
-
-  useEffect(() => {
-    if (notifExtras) {
-      setDailyDigest(notifExtras.daily_digest);
-      setWeeklySummary(notifExtras.weekly_summary);
-      setQuietHours(notifExtras.quiet_hours);
-      setQuietStart(String(notifExtras.quiet_start));
-      setQuietEnd(String(notifExtras.quiet_end));
-    }
-  }, [notifExtras]);
-
-  useEffect(() => {
-    if (pushStatus === "granted" && reminderPrefs?.web_push_enabled) {
-      setPushEnabled(true);
-    }
-  }, [pushStatus, reminderPrefs]);
 
   // ── Push toggle ───────────────────────────────────────────────────────────
   const handlePushToggle = async (enabled: boolean) => {

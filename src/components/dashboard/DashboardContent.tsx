@@ -28,8 +28,8 @@ export function DashboardContent({
   }, [readingList, selectedCourseId]);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-7xl mx-auto space-y-8">
+    <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
+      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
         {/* Progress Card */}
         <ProgressCard readingList={readingList} courses={courses} />
 
@@ -40,18 +40,19 @@ export function DashboardContent({
               <h2 className="text-xl font-bold text-gray-900">To read</h2>
             </div>
 
-          
+            <div className="flex flex-wrap items-center gap-3">
               <button
-              type="button"
-              title="Add course"
+                type="button"
+                title="Add topic to reading list"
                 onClick={() => setIsModalOpen(true)}
                 className="flex items-center gap-2 px-3 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 transition-colors text-sm font-normal"
               >
-                Add course
+                Add topic
                 <Plus className="w-4 h-4" />
               </button>
 
               <select
+                aria-label="Filter by course"
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 className="text-sm text-gray-600 bg-white border border-gray-300 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer transition-all min-w-[150px]"
@@ -63,9 +64,10 @@ export function DashboardContent({
                   </option>
                 ))}
               </select>
+            </div>
           </div>
 
-          <ReadingListTable items={filteredReadingList} />
+          <ReadingListTable key={selectedCourseId} items={filteredReadingList} />
         </div>
 
         {/* Add to Reading List Modal */}

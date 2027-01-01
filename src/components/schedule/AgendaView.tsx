@@ -12,7 +12,7 @@ import {
   Clock,
   Mail,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { ScheduleEvent } from "@/types/schedule";
 import {
   deleteScheduleEvent,
@@ -67,11 +67,6 @@ function ReminderBadge({
 }: {
   preferences: ReminderPreferences | null;
 }) {
-  // Debug log so we can see what preferences looks like
-  useEffect(() => {
-    console.log("[ReminderBadge] preferences:", preferences);
-  }, [preferences]);
-
   // Show badge as long as preferences exist and has a timing value
   if (!preferences) return null;
   if (!preferences.email_enabled && !preferences.web_push_enabled) return null;
@@ -98,11 +93,6 @@ export function AgendaView({
   const [displayMode, setDisplayMode] = useState<DisplayMode>("list");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [reminderSettingsOpen, setReminderSettingsOpen] = useState(false);
-
-  // Debug — tells us exactly what preferences the component received
-  useEffect(() => {
-    console.log("[AgendaView] preferences prop:", preferences);
-  }, [preferences]);
 
   const sorted = [...events].sort(
     (a, b) =>
@@ -149,7 +139,7 @@ export function AgendaView({
             No upcoming events
           </p>
           <p className="text-[0.72rem] sm:text-[0.75rem] text-gray-300 mt-1">
-            Tap "+ Add Event" to schedule something
+            Tap &quot;+ Add Event&quot; to schedule something
           </p>
           <button
             onClick={() => setReminderSettingsOpen(true)}
@@ -159,12 +149,14 @@ export function AgendaView({
             Reminder settings
           </button>
         </div>
-        <ReminderSettingsModal
-          isOpen={reminderSettingsOpen}
-          onClose={() => setReminderSettingsOpen(false)}
-          preferences={preferences}
-          userEmail={userEmail}
-        />
+        {reminderSettingsOpen && (
+          <ReminderSettingsModal
+            isOpen={reminderSettingsOpen}
+            onClose={() => setReminderSettingsOpen(false)}
+            preferences={preferences}
+            userEmail={userEmail}
+          />
+        )}
       </>
     );
   }
@@ -482,12 +474,14 @@ export function AgendaView({
         </div>
       </div>
 
-      <ReminderSettingsModal
-        isOpen={reminderSettingsOpen}
-        onClose={() => setReminderSettingsOpen(false)}
-        preferences={preferences}
-        userEmail={userEmail}
-      />
+      {reminderSettingsOpen && (
+        <ReminderSettingsModal
+          isOpen={reminderSettingsOpen}
+          onClose={() => setReminderSettingsOpen(false)}
+          preferences={preferences}
+          userEmail={userEmail}
+        />
+      )}
     </>
   );
 }

@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
   X,
-  Calendar,
   Clock,
   MapPin,
   BookOpen,
@@ -22,7 +21,6 @@ import {
   updateScheduleEvent,
 } from "@/lib/supabase/scheduleActions";
 import { toast } from "sonner";
-import { format } from "date-fns";
 
 interface AddEventModalProps {
   isOpen: boolean;
@@ -59,6 +57,43 @@ function localDatetimeToISO(localStr: string): string {
   return new Date(localStr).toISOString();
 }
 
+function buildInitialForm(
+  editEvent?: ScheduleEvent | null,
+  initialDate?: Date,
+) {
+  if (editEvent) {
+    return {
+      title: editEvent.title,
+      event_type: editEvent.event_type,
+      course_id: editEvent.course_id ?? "",
+      start_time: toLocalDatetimeValue(editEvent.start_time),
+      end_time: toLocalDatetimeValue(editEvent.end_time),
+      color: editEvent.color,
+      confirmed: editEvent.confirmed,
+      description: editEvent.description ?? "",
+      location: editEvent.location ?? "",
+    };
+  }
+
+  const baseStart = initialDate ? new Date(initialDate) : new Date();
+  if (initialDate) {
+    baseStart.setHours(9, 0, 0, 0);
+  }
+  const baseEnd = new Date(baseStart.getTime() + 3600000);
+
+  return {
+    title: "",
+    event_type: "class" as EventType,
+    course_id: "",
+    start_time: toLocalDatetimeValue(baseStart.toISOString()),
+    end_time: toLocalDatetimeValue(baseEnd.toISOString()),
+    color: "blue" as EventColor,
+    confirmed: false,
+    description: "",
+    location: "",
+  };
+}
+
 export function AddEventModal({
   isOpen,
   onClose,
@@ -68,57 +103,9 @@ export function AddEventModal({
 }: AddEventModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
-
-  const defaultStart = initialDate
-    ? (() => {
-        const d = new Date(initialDate);
-        d.setHours(9, 0, 0, 0);
-        return toLocalDatetimeValue(d.toISOString());
-      })()
-    : toLocalDatetimeValue(new Date().toISOString());
-
-  const defaultEnd = initialDate
-    ? (() => {
-        const d = new Date(initialDate);
-        d.setHours(10, 0, 0, 0);
-        return toLocalDatetimeValue(d.toISOString());
-      })()
-    : toLocalDatetimeValue(new Date(Date.now() + 3600000).toISOString());
-
-  const [form, setForm] = useState({
-    title: "",
-    event_type: "class" as EventType,
-    course_id: "",
-    start_time: defaultStart,
-    end_time: defaultEnd,
-    color: "blue" as EventColor,
-    confirmed: false,
-    description: "",
-    location: "",
-  });
-
-  // Populate form when editing
-  useEffect(() => {
-    if (editEvent) {
-      setForm({
-        title: editEvent.title,
-        event_type: editEvent.event_type,
-        course_id: editEvent.course_id ?? "",
-        start_time: toLocalDatetimeValue(editEvent.start_time),
-        end_time: toLocalDatetimeValue(editEvent.end_time),
-        color: editEvent.color,
-        confirmed: editEvent.confirmed,
-        description: editEvent.description ?? "",
-        location: editEvent.location ?? "",
-      });
-    } else {
-      setForm((f) => ({
-        ...f,
-        start_time: defaultStart,
-        end_time: defaultEnd,
-      }));
-    }
-  }, [editEvent, isOpen]);
+  const [form, setForm] = useState(() =>
+    buildInitialForm(editEvent, initialDate),
+  );
 
   // Escape to close
   useEffect(() => {
@@ -217,6 +204,7 @@ export function AddEventModal({
 
         {/* Form */}
         <form
+          id="add-event-form"
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
         >
@@ -419,8 +407,7 @@ export function AddEventModal({
           </button>
           <button
             type="submit"
-            form=""
-            onClick={handleSubmit}
+            form="add-event-form"
             disabled={loading}
             className="px-5 py-2 text-[0.82rem] font-medium bg-[#3946F0] text-white rounded-lg hover:bg-[#2a38c8] cursor-pointer transition-colors disabled:opacity-60"
           >

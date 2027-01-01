@@ -144,19 +144,24 @@ export function SettingsContent({ user }: SettingsContentProps) {
             )}
             {activeTab === "schedule" && (
               <ScheduleTab
+                key={JSON.stringify(schedulePrefs)}
                 schedulePrefs={schedulePrefs}
                 userEmail={user.email}
               />
             )}
             {activeTab === "notifications" && (
               <NotificationsTab
+                key={JSON.stringify({ reminderPrefs, notificationExtras })}
                 reminderPrefs={reminderPrefs}
                 notifExtras={notificationExtras}
                 userEmail={user.email}
               />
             )}
             {activeTab === "appearance" && (
-              <AppearanceTab appearancePrefs={appearancePrefs} />
+              <AppearanceTab
+                key={JSON.stringify(appearancePrefs)}
+                appearancePrefs={appearancePrefs}
+              />
             )}
             {activeTab === "security" && (
               <SecurityTab
