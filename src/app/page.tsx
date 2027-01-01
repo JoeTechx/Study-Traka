@@ -14,10 +14,10 @@ export default function StudyTrakaLanding() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const supabase = createClient();
 
   useEffect(() => {
     let mounted = true;
+    const supabase = createClient();
 
     // Check current session
     const checkUser = async () => {
