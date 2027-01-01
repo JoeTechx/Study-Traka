@@ -10,8 +10,11 @@ import {
   isSameMonth,
   isSameDay,
   isToday,
+  getISOWeek,
 } from "date-fns";
 import type { ScheduleEvent } from "@/types/schedule";
+import type { SchedulePreferences } from "@/lib/supabase/settingsActions";
+import { formatEventTime, weekStartToDayIndex } from "@/lib/scheduleUtils";
 
 const EVENT_COLOR_MAP: Record<
   string,
@@ -31,18 +34,28 @@ interface MonthViewProps {
   events: ScheduleEvent[];
   onEditEvent: (e: ScheduleEvent) => void;
   onAddAtDate: (d: Date) => void;
+  schedulePrefs?: SchedulePreferences | null;
 }
+
+const ALL_DAY_NAMES_FULL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ALL_DAY_NAMES_SHORT = ["S", "M", "T", "W", "T", "F", "S"];
 
 export function MonthView({
   currentDate,
   events,
   onEditEvent,
   onAddAtDate,
+  schedulePrefs,
 }: MonthViewProps) {
+  const weekStartsOn = weekStartToDayIndex(schedulePrefs?.week_start);
+  const timeFormat = schedulePrefs?.time_format ?? "12h";
+  const highlightToday = schedulePrefs?.highlight_today ?? true;
+  const showWeekNumbers = schedulePrefs?.show_week_numbers ?? false;
+
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  const gridStart = startOfWeek(monthStart, { weekStartsOn });
+  const gridEnd = endOfWeek(monthEnd, { weekStartsOn });
 
   const days: Date[] = [];
   let d = gridStart;
@@ -54,9 +67,15 @@ export function MonthView({
   const getEventsForDay = (day: Date) =>
     events.filter((e) => isSameDay(new Date(e.start_time), day));
 
-  // Responsive day name labels
-  const DAY_NAMES_FULL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const DAY_NAMES_SHORT = ["M", "T", "W", "T", "F", "S", "S"];
+  // Responsive day name labels rotated to match weekStartsOn
+  const DAY_NAMES_FULL = Array.from(
+    { length: 7 },
+    (_, i) => ALL_DAY_NAMES_FULL[(weekStartsOn + i) % 7],
+  );
+  const DAY_NAMES_SHORT = Array.from(
+    { length: 7 },
+    (_, i) => ALL_DAY_NAMES_SHORT[(weekStartsOn + i) % 7],
+  );
 
   return (
     <div className="flex flex-col flex-1 overflow-hidden bg-white">
@@ -79,10 +98,11 @@ export function MonthView({
         className="grid grid-cols-7 flex-1 overflow-y-auto"
         style={{ gridAutoRows: "minmax(80px, 1fr)" }}
       >
-        {days.map((day) => {
+        {days.map((day, index) => {
           const dayEvents = getEventsForDay(day);
           const inMonth = isSameMonth(day, currentDate);
-          const today = isToday(day);
+          const today = highlightToday && isToday(day);
+          const isRowStart = index % 7 === 0;
 
           return (
             <div
@@ -92,8 +112,15 @@ export function MonthView({
               }`}
               onClick={() => onAddAtDate(day)}
             >
-              {/* Date number */}
-              <div className="flex justify-end mb-1">
+              {/* Date number (+ optional week number on row start) */}
+              <div className="flex items-center justify-between mb-1">
+                {showWeekNumbers && isRowStart ? (
+                  <span className="text-[0.55rem] font-semibold text-gray-400">
+                    W{getISOWeek(day)}
+                  </span>
+                ) : (
+                  <span />
+                )}
                 <span
                   className={`w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full font-semibold transition-colors
                     text-[0.65rem] sm:text-[0.72rem]
@@ -158,7 +185,7 @@ export function MonthView({
                           style={{ backgroundColor: colors.border }}
                         />
                         <span className="truncate">
-                          {format(new Date(event.start_time), "h:mm")}{" "}
+                          {formatEventTime(new Date(event.start_time), timeFormat)}{" "}
                           {event.title}
                         </span>
                       </div>

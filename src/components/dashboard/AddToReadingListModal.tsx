@@ -2,55 +2,83 @@
 
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
-import { createReadingListItem } from "@/lib/supabase/readingListActions";
+import {
+  createReadingListItem,
+  updateReadingListItem,
+} from "@/lib/supabase/readingListActions";
 import { getCourses } from "@/lib/supabase/courseActions";
 import { toast } from "sonner";
-import type { Course, CreateReadingListInput } from "@/types/courses";
+import type {
+  Course,
+  CreateReadingListInput,
+  ReadingListItem,
+} from "@/types/courses";
 
 interface AddToReadingListModalProps {
   isOpen: boolean;
   onClose: () => void;
+  editItem?: ReadingListItem | null;
+}
+
+function toDateInputValue(dateStr?: string): string {
+  if (!dateStr) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function AddToReadingListModal({
   isOpen,
   onClose,
+  editItem,
 }: AddToReadingListModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(true);
-  const [formData, setFormData] = useState<CreateReadingListInput>({
-    course_id: "",
-    topic: "",
-    class_date: "",
-  });
+  const [formData, setFormData] = useState<CreateReadingListInput>(() => ({
+    course_id: editItem?.course_id ?? "",
+    topic: editItem?.topic ?? "",
+    class_date: toDateInputValue(editItem?.class_date),
+  }));
 
   useEffect(() => {
-    if (isOpen) {
-      loadCourses();
-    }
+    if (!isOpen) return;
+    let active = true;
+    getCourses().then((data) => {
+      if (active) {
+        setCourses(data);
+        setIsLoadingCourses(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
-
-  const loadCourses = async () => {
-    setIsLoadingCourses(true);
-    const data = await getCourses();
-    setCourses(data);
-    setIsLoadingCourses(false);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
 
     try {
-      const result = await createReadingListItem(formData);
+      const result = editItem
+        ? await updateReadingListItem(editItem.id, formData)
+        : await createReadingListItem(formData);
 
       if (result.success) {
-        toast.success("Added to reading list!");
+        toast.success(
+          editItem ? "Topic updated!" : "Added to reading list!",
+        );
         setFormData({ course_id: "", topic: "", class_date: "" });
         onClose();
       } else {
-        toast.error(result.error || "Failed to add to reading list");
+        toast.error(
+          result.error ||
+            (editItem
+              ? "Failed to update topic"
+              : "Failed to add to reading list"),
+        );
       }
     } catch (error) {
       toast.error("An unexpected error occurred");
@@ -68,7 +96,7 @@ export function AddToReadingListModal({
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between rounded-t-2xl">
           <h2 className="text-xl font-semibold text-gray-900">
-            Add to Reading List
+            {editItem ? "Edit Topic" : "Add to Reading List"}
           </h2>
           <button
             onClick={onClose}
@@ -172,7 +200,13 @@ export function AddToReadingListModal({
               disabled={isSubmitting || courses.length === 0}
               className="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? "Adding..." : "Add to List"}
+              {isSubmitting
+                ? editItem
+                  ? "Saving..."
+                  : "Adding..."
+                : editItem
+                  ? "Save Changes"
+                  : "Add to List"}
             </button>
           </div>
         </form>

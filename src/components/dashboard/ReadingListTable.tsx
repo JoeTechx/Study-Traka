@@ -7,6 +7,7 @@ import {
   Star,
   ChevronLeft,
   ChevronRight,
+  Pencil,
 } from "lucide-react";
 import {
   toggleReadingListItem,
@@ -21,6 +22,7 @@ import Image from "next/image";
 
 interface ReadingListTableProps {
   items: ReadingListItem[];
+  onEdit?: (item: ReadingListItem) => void;
 }
 
 const ITEMS_PER_PAGE = 8;
@@ -42,7 +44,7 @@ function parseLocalDate(dateStr: string): Date {
   return new Date(dateStr);
 }
 
-export function ReadingListTable({ items }: ReadingListTableProps) {
+export function ReadingListTable({ items, onEdit }: ReadingListTableProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -203,6 +205,19 @@ export function ReadingListTable({ items }: ReadingListTableProps) {
                         onClick={() => setOpenMenuId(null)}
                       />
                       <div className="absolute right-[3.6rem] -top-1.5 mt-2 w-35 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+                        {onEdit && (
+                          <button
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              onEdit(item);
+                            }}
+                            disabled={processingId === item.id}
+                            className="w-full px-2 py-1 text-left text-sm text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2 disabled:opacity-50"
+                          >
+                            <Pencil className="w-4 h-4" />
+                            Edit
+                          </button>
+                        )}
                         {/* Star/Unstar */}
                         <button
                           onClick={() =>

@@ -2,37 +2,51 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
-import { createCourse } from "@/lib/supabase/courseActions";
+import { createCourse, updateCourse } from "@/lib/supabase/courseActions";
 import { toast } from "sonner";
-import type { CreateCourseInput } from "@/types/courses";
+import type { Course, CreateCourseInput } from "@/types/courses";
 
 interface AddCourseModalProps {
   isOpen: boolean;
   onClose: () => void;
+  editCourse?: Course | null;
 }
 
-export function AddCourseModal({ isOpen, onClose }: AddCourseModalProps) {
+export function AddCourseModal({
+  isOpen,
+  onClose,
+  editCourse,
+}: AddCourseModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState<CreateCourseInput>({
-    title: "",
-    code: "",
-    unit: 2,
-    lecturer_name: "",
-  });
+  const [formData, setFormData] = useState<CreateCourseInput>(() => ({
+    title: editCourse?.title ?? "",
+    code: editCourse?.code ?? "",
+    unit: editCourse?.unit ?? 2,
+    lecturer_name: editCourse?.lecturer_name ?? "",
+  }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
 
     try {
-      const result = await createCourse(formData);
+      const result = editCourse
+        ? await updateCourse(editCourse.id, formData)
+        : await createCourse(formData);
 
       if (result.success) {
-        toast.success("Course created successfully!");
+        toast.success(
+          editCourse
+            ? "Course updated successfully!"
+            : "Course created successfully!",
+        );
         setFormData({ title: "", code: "", unit: 2, lecturer_name: "" });
         onClose();
       } else {
-        toast.error(result.error || "Failed to create course");
+        toast.error(
+          result.error ||
+            (editCourse ? "Failed to update course" : "Failed to create course"),
+        );
       }
     } catch (error) {
       toast.error("An unexpected error occurred");
@@ -50,7 +64,7 @@ export function AddCourseModal({ isOpen, onClose }: AddCourseModalProps) {
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between rounded-t-2xl">
           <h2 className="text-xl font-semibold text-gray-900">
-            Add New Course
+            {editCourse ? "Edit Course" : "Add New Course"}
           </h2>
           <button
             onClick={onClose}
@@ -118,7 +132,7 @@ export function AddCourseModal({ isOpen, onClose }: AddCourseModalProps) {
               required
               value={formData.unit}
               onChange={(e) =>
-                setFormData({ ...formData, unit: parseInt(e.target.value) })
+                setFormData({ ...formData, unit: parseInt(e.target.value, 10) })
               }
               className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
             >
@@ -166,7 +180,13 @@ export function AddCourseModal({ isOpen, onClose }: AddCourseModalProps) {
               disabled={isSubmitting}
               className="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? "Adding..." : "Add Course"}
+              {isSubmitting
+                ? editCourse
+                  ? "Saving..."
+                  : "Adding..."
+                : editCourse
+                  ? "Save Changes"
+                  : "Add Course"}
             </button>
           </div>
         </form>

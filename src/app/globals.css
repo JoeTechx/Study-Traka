@@ -3,6 +3,7 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --density-scale: 1;
 }
 
 @theme inline {
@@ -17,6 +18,41 @@
   }
 }
 
+/* Appearance preference: font size */
+html[data-font-size="small"] {
+  font-size: 14px;
+}
+
+html[data-font-size="medium"] {
+  font-size: 16px;
+}
+
+html[data-font-size="large"] {
+  font-size: 18px;
+}
+
+/* Appearance preference: interface density */
+html[data-density="compact"] {
+  --density-scale: 0.85;
+}
+
+html[data-density="comfortable"] {
+  --density-scale: 1;
+}
+
+html[data-density="spacious"] {
+  --density-scale: 1.15;
+}
+
+/* Appearance preference: reduce motion */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 
 .custom-scrollbar {
   scrollbar-width: thin;

@@ -7,6 +7,7 @@ import {
   upsertAppearancePreferences,
   type AppearancePreferences,
 } from "@/lib/supabase/settingsActions";
+import { applyAppearanceToDocument } from "@/components/settings/AppearanceApplier";
 import {
   SettingCard,
   CardHeader,
@@ -123,8 +124,16 @@ export function AppearanceTab({ appearancePrefs }: AppearanceTabProps) {
       reduce_motion: reduceMotion,
     });
     setSaving(false);
-    if (res.success) toast.success("Appearance saved");
-    else toast.error(res.error ?? "Failed to save");
+    if (res.success) {
+      applyAppearanceToDocument({
+        density,
+        font_size: fontSize,
+        reduce_motion: reduceMotion,
+      });
+      toast.success("Appearance saved");
+    } else {
+      toast.error(res.error ?? "Failed to save");
+    }
   };
 
   return (

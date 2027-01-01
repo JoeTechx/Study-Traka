@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { format, addDays, startOfWeek, isSameDay, isToday } from "date-fns";
+import { format, addDays, startOfWeek, isSameDay, isToday, getISOWeek } from "date-fns";
 import { MoreHorizontal, CheckCircle } from "lucide-react";
 import type { ScheduleEvent } from "@/types/schedule";
+import type { SchedulePreferences } from "@/lib/supabase/settingsActions";
 import { toggleEventConfirmed, deleteScheduleEvent } from "@/lib/supabase/scheduleActions";
+import { formatHourLabel, formatEventTime, weekStartToDayIndex } from "@/lib/scheduleUtils";
 import { toast } from "sonner";
 
 const EVENT_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
@@ -20,20 +22,15 @@ const EVENT_COLOR_MAP: Record<string, { bg: string; text: string; border: string
 const HOUR_HEIGHT = 64;
 const ALL_HOURS   = Array.from({ length: 24 }, (_, i) => i); // 0–23
 
-function formatHour(h: number): string {
-  if (h === 0)  return "12am";
-  if (h === 12) return "12pm";
-  return h < 12 ? `${h}am` : `${h - 12}pm`;
-}
-
 // ─── Event Chip ────────────────────────────────────────────────────────────────
 interface EventChipProps {
   event: ScheduleEvent;
   style: React.CSSProperties;
   onEdit: (e: ScheduleEvent) => void;
+  timeFormat?: string;
 }
 
-function EventChip({ event, style, onEdit }: EventChipProps) {
+function EventChip({ event, style, onEdit, timeFormat }: EventChipProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading]   = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -69,8 +66,8 @@ function EventChip({ event, style, onEdit }: EventChipProps) {
     setMenuOpen(false);
   };
 
-  const startFmt = format(new Date(event.start_time), "h:mma").toLowerCase();
-  const endFmt   = format(new Date(event.end_time),   "h:mma").toLowerCase();
+  const startFmt = formatEventTime(new Date(event.start_time), timeFormat);
+  const endFmt   = formatEventTime(new Date(event.end_time), timeFormat);
 
   return (
     <div
@@ -214,6 +211,7 @@ export interface WeekViewProps {
   onEditEvent: (e: ScheduleEvent) => void;
   onAddAtDate: (d: Date) => void;
   headerCollapsed: boolean;
+  schedulePrefs?: SchedulePreferences | null;
 }
 
 export function WeekView({
@@ -222,21 +220,31 @@ export function WeekView({
   onEditEvent,
   onAddAtDate,
   headerCollapsed,
+  schedulePrefs,
 }: WeekViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
+  const weekStartsOn = weekStartToDayIndex(schedulePrefs?.week_start);
+  const timeFormat = schedulePrefs?.time_format ?? "12h";
+  const workStart = schedulePrefs?.work_start ?? 8;
+  const workEnd = schedulePrefs?.work_end ?? 18;
+  const highlightToday = schedulePrefs?.highlight_today ?? true;
+  const showWeekNumbers = schedulePrefs?.show_week_numbers ?? false;
+
+  const weekStart = startOfWeek(currentDate, { weekStartsOn });
   const days      = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const totalH    = ALL_HOURS.length * HOUR_HEIGHT; // 1536px
 
-  // Auto-scroll to current time (or 5am)
+  // Auto-scroll to current time (or workStart)
   useEffect(() => {
     if (!scrollRef.current) return;
     const now          = new Date();
     const weekHasToday = days.some(d => isToday(d));
-    const targetHour   = weekHasToday ? Math.max(now.getHours() - 1, 0) : 5;
+    const targetHour   = weekHasToday
+      ? Math.max(now.getHours() - 1, 0)
+      : Math.max(workStart - 1, 0);
     scrollRef.current.scrollTop = targetHour * HOUR_HEIGHT;
-  }, [currentDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentDate, workStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getEventsForDay = (day: Date) =>
     events.filter((e) => isSameDay(new Date(e.start_time), day));
@@ -262,8 +270,14 @@ export function WeekView({
       {/* ── Day header row ────────────────────────────────────────── */}
       <div className="shrink-0 bg-white border-b border-gray-100">
         <div className="flex">
-          {/* Gutter spacer — matches hour-label width */}
-          <div className="w-10 sm:w-14 shrink-0" />
+          {/* Gutter spacer — shows ISO week number if enabled */}
+          <div className="w-10 sm:w-14 shrink-0 flex items-center justify-center">
+            {showWeekNumbers && (
+              <span className="text-[0.58rem] font-semibold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
+                W{getISOWeek(weekStart)}
+              </span>
+            )}
+          </div>
 
           {days.map((day) => (
             <div
@@ -273,7 +287,11 @@ export function WeekView({
             >
               {/* Day name — hidden when collapsed */}
               {!headerCollapsed && (
-                <p className="text-[0.55rem] sm:text-[0.6rem] uppercase tracking-widest text-gray-400 font-medium leading-none mb-1.5">
+                <p
+                  className={`text-[0.55rem] sm:text-[0.6rem] uppercase tracking-widest font-medium leading-none mb-1.5 ${
+                    highlightToday && isToday(day) ? "text-[#3946F0] font-bold" : "text-gray-400"
+                  }`}
+                >
                   <span className="hidden lg:inline">{format(day, "EEE")}</span>
                   <span className="hidden sm:inline lg:hidden">{format(day, "EE")}</span>
                   <span className="sm:hidden">{format(day, "EEEEE")}</span>
@@ -286,7 +304,7 @@ export function WeekView({
                   ${headerCollapsed
                     ? "w-5 h-5 sm:w-6 sm:h-6 text-[0.6rem]"
                     : "w-6 h-6 sm:w-7 sm:h-7 text-[0.72rem] sm:text-[0.78rem]"}
-                  ${isToday(day)
+                  ${highlightToday && isToday(day)
                     ? "bg-[#3946F0] text-white"
                     : "text-gray-700 group-hover:bg-gray-100"}`}
               >
@@ -321,7 +339,7 @@ export function WeekView({
                     : "text-[0.55rem] sm:text-[0.6rem] text-gray-400"
                   }`}
               >
-                {formatHour(h)}
+                {formatHourLabel(h, timeFormat)}
               </span>
             </div>
           ))}
@@ -336,6 +354,17 @@ export function WeekView({
                 key={day.toISOString()}
                 className="flex-1 relative border-l border-gray-100"
               >
+                {/* Off-hours subtle shading */}
+                {ALL_HOURS.map((h) =>
+                  h < workStart || h >= workEnd ? (
+                    <div
+                      key={`off-${h}`}
+                      className="absolute left-0 right-0 bg-gray-50/60 pointer-events-none"
+                      style={{ top: h * HOUR_HEIGHT, height: HOUR_HEIGHT }}
+                    />
+                  ) : null,
+                )}
+
                 {/* Hour lines */}
                 {ALL_HOURS.map((h) => (
                   <div
@@ -377,6 +406,7 @@ export function WeekView({
                     event={event}
                     style={getEventStyle(event)}
                     onEdit={onEditEvent}
+                    timeFormat={timeFormat}
                   />
                 ))}
               </div>

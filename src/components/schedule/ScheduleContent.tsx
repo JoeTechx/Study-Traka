@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   format,
   addWeeks,
@@ -33,8 +33,15 @@ import { DayView } from "@/components/schedule/DayView";
 import { AgendaView } from "@/components/schedule/AgendaView";
 import { AddEventModal } from "@/components/schedule/AddEventModal";
 import { createClient } from "@/lib/supabase/client";
-import { getReminderPreferences } from "@/lib/supabase/reminderActions";
-import type { ReminderPreferences } from "@/lib/supabase/reminderActions";
+import {
+  getReminderPreferences,
+  type ReminderPreferences,
+} from "@/lib/supabase/reminderActions";
+import {
+  getSchedulePreferences,
+  type SchedulePreferences,
+} from "@/lib/supabase/settingsActions";
+import { weekStartToDayIndex, type WeekStartsOnDay } from "@/lib/scheduleUtils";
 
 interface ScheduleContentProps {
   userId: string;
@@ -53,11 +60,15 @@ const VIEW_OPTIONS: {
   { value: "agenda", label: "Agenda", shortLabel: "A", Icon: List },
 ];
 
-function getHeaderTitle(view: ViewMode, date: Date): string {
+function getHeaderTitle(
+  view: ViewMode,
+  date: Date,
+  weekStartsOn: WeekStartsOnDay,
+): string {
   switch (view) {
     case "week": {
-      const s = startOfWeek(date, { weekStartsOn: 1 });
-      const e = endOfWeek(date, { weekStartsOn: 1 });
+      const s = startOfWeek(date, { weekStartsOn });
+      const e = endOfWeek(date, { weekStartsOn });
       return `${format(s, "dd MMM")} – ${format(e, "dd MMM yyyy")}`;
     }
     case "month":
@@ -69,11 +80,15 @@ function getHeaderTitle(view: ViewMode, date: Date): string {
   }
 }
 
-function getHeaderTitleShort(view: ViewMode, date: Date): string {
+function getHeaderTitleShort(
+  view: ViewMode,
+  date: Date,
+  weekStartsOn: WeekStartsOnDay,
+): string {
   switch (view) {
     case "week": {
-      const s = startOfWeek(date, { weekStartsOn: 1 });
-      const e = endOfWeek(date, { weekStartsOn: 1 });
+      const s = startOfWeek(date, { weekStartsOn });
+      const e = endOfWeek(date, { weekStartsOn });
       return `${format(s, "d MMM")} – ${format(e, "d MMM")}`;
     }
     case "month":
@@ -109,7 +124,10 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
   const [preferences, setPreferences] = useState<ReminderPreferences | null>(
     null,
   );
+  const [schedulePrefs, setSchedulePrefs] =
+    useState<SchedulePreferences | null>(null);
   const [loading, setLoading] = useState(true);
+  const appliedDefaultViewRef = useRef(false);
 
   // ── UI state ──────────────────────────────────────────────────────────────
   const [view, setView] = useState<ViewMode>("week");
@@ -124,23 +142,25 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [eventsRes, coursesRes, overridesRes, prefs] = await Promise.all([
-        supabase
-          .from("schedule_events")
-          .select("*, course:courses(id, code, title)")
-          .eq("user_id", userId)
-          .order("start_time", { ascending: true }),
-        supabase
-          .from("courses")
-          .select("*")
-          .eq("user_id", userId)
-          .order("code", { ascending: true }),
-        supabase
-          .from("event_reminder_overrides")
-          .select("event_id, minutes_before, email_enabled, web_push_enabled")
-          .eq("user_id", userId),
-        getReminderPreferences(),
-      ]);
+      const [eventsRes, coursesRes, overridesRes, prefs, schedPrefs] =
+        await Promise.all([
+          supabase
+            .from("schedule_events")
+            .select("*, course:courses(id, code, title)")
+            .eq("user_id", userId)
+            .order("start_time", { ascending: true }),
+          supabase
+            .from("courses")
+            .select("*")
+            .eq("user_id", userId)
+            .order("code", { ascending: true }),
+          supabase
+            .from("event_reminder_overrides")
+            .select("event_id, minutes_before, email_enabled, web_push_enabled")
+            .eq("user_id", userId),
+          getReminderPreferences(),
+          getSchedulePreferences(),
+        ]);
 
       const overrideMap = new Map(
         (overridesRes.data ?? []).map((o) => [o.event_id, o]),
@@ -160,6 +180,16 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
       setEvents(enrichedEvents);
       setCourses(coursesRes.data ?? []);
       setPreferences(prefs);
+      setSchedulePrefs(schedPrefs);
+
+      if (
+        !appliedDefaultViewRef.current &&
+        schedPrefs?.default_view &&
+        ["week", "month", "day", "agenda"].includes(schedPrefs.default_view)
+      ) {
+        setView(schedPrefs.default_view as ViewMode);
+        appliedDefaultViewRef.current = true;
+      }
     } finally {
       setLoading(false);
     }
@@ -223,13 +253,23 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
     };
   }, [supabase, userId]);
 
-  // ── Poll preferences every 5s so settings changes reflect immediately ─────
+  // ── Refresh preferences on tab focus / visibility return ───────────────────
   useEffect(() => {
-    const interval = setInterval(async () => {
-      const prefs = await getReminderPreferences();
+    const refreshPrefs = async () => {
+      if (document.visibilityState === "hidden") return;
+      const [prefs, schedPrefs] = await Promise.all([
+        getReminderPreferences(),
+        getSchedulePreferences(),
+      ]);
       setPreferences(prefs);
-    }, 5000);
-    return () => clearInterval(interval);
+      setSchedulePrefs(schedPrefs);
+    };
+    window.addEventListener("focus", refreshPrefs);
+    document.addEventListener("visibilitychange", refreshPrefs);
+    return () => {
+      window.removeEventListener("focus", refreshPrefs);
+      document.removeEventListener("visibilitychange", refreshPrefs);
+    };
   }, []);
 
   // ── Filtered events ───────────────────────────────────────────────────────
@@ -272,6 +312,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
   };
 
   const showCollapseBtn = COLLAPSIBLE_VIEWS.includes(view);
+  const weekStartsOn = weekStartToDayIndex(schedulePrefs?.week_start);
 
   // ── Loading skeleton ──────────────────────────────────────────────────────
   if (loading) {
@@ -321,10 +362,10 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
             )}
             <h1 className="font-bold text-gray-900 tracking-tight truncate min-w-0">
               <span className="hidden sm:inline text-[0.9rem] sm:text-[1.05rem]">
-                {getHeaderTitle(view, currentDate)}
+                {getHeaderTitle(view, currentDate, weekStartsOn)}
               </span>
               <span className="sm:hidden text-[0.82rem]">
-                {getHeaderTitleShort(view, currentDate)}
+                {getHeaderTitleShort(view, currentDate, weekStartsOn)}
               </span>
             </h1>
           </div>
@@ -422,6 +463,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
             onEditEvent={openEdit}
             onAddAtDate={openAdd}
             headerCollapsed={headerCollapsed}
+            schedulePrefs={schedulePrefs}
           />
         )}
         {view === "month" && (
@@ -430,6 +472,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
             events={filteredEvents}
             onEditEvent={openEdit}
             onAddAtDate={openAdd}
+            schedulePrefs={schedulePrefs}
           />
         )}
         {view === "day" && (
@@ -438,6 +481,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
             events={filteredEvents}
             onEditEvent={openEdit}
             headerCollapsed={headerCollapsed}
+            schedulePrefs={schedulePrefs}
           />
         )}
         {view === "agenda" && (
@@ -445,6 +489,7 @@ export function ScheduleContent({ userId, userEmail }: ScheduleContentProps) {
             events={filteredEvents}
             onEditEvent={openEdit}
             preferences={preferences}
+            schedulePrefs={schedulePrefs}
             userEmail={userEmail}
           />
         )}

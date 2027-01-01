@@ -190,6 +190,44 @@ export async function updateBorderColor(
   return { success: true };
 }
 
+// PATCH API - Update Reading List Item
+export async function updateReadingListItem(
+  id: string,
+  input: Partial<CreateReadingListInput>,
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const updateFields: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (input.course_id !== undefined) updateFields.course_id = input.course_id;
+  if (input.topic !== undefined) updateFields.topic = input.topic;
+  if (input.class_date !== undefined) updateFields.class_date = input.class_date;
+
+  const { error } = await supabase
+    .from("reading_list")
+    .update(updateFields)
+    .eq("id", id)
+    .eq("user_id", user.id);
+
+  if (error) {
+    console.error("Error updating reading list item:", error);
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/courses");
+
+  return { success: true };
+}
+
 // DELETE API
 export async function deleteReadingListItem(
   id: string,

@@ -68,6 +68,7 @@ export function SecurityTab({ user }: SecurityTabProps) {
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const { browser, os } = getDeviceInfo();
 
@@ -101,19 +102,60 @@ export function SecurityTab({ user }: SecurityTabProps) {
   const exportData = async () => {
     setExporting(true);
     try {
-      const [eventsRes, prefsRes] = await Promise.all([
+      const [
+        coursesRes,
+        readingListRes,
+        countdownRes,
+        eventsRes,
+        reminderPrefsRes,
+        overridesRes,
+        schedulePrefsRes,
+        appearancePrefsRes,
+        notifExtrasRes,
+      ] = await Promise.all([
+        supabase.from("courses").select("*").eq("user_id", user.id),
+        supabase.from("reading_list").select("*").eq("user_id", user.id),
+        supabase.from("countdowns").select("*").eq("user_id", user.id),
         supabase.from("schedule_events").select("*").eq("user_id", user.id),
         supabase
           .from("reminder_preferences")
+          .select("*")
+          .eq("user_id", user.id),
+        supabase
+          .from("event_reminder_overrides")
+          .select("*")
+          .eq("user_id", user.id),
+        supabase
+          .from("schedule_preferences")
+          .select("*")
+          .eq("user_id", user.id),
+        supabase
+          .from("appearance_preferences")
+          .select("*")
+          .eq("user_id", user.id),
+        supabase
+          .from("notification_extras")
           .select("*")
           .eq("user_id", user.id),
       ]);
 
       const payload = {
         exported_at: new Date().toISOString(),
-        user: { id: user.id, email: user.email, created_at: user.created_at },
+        user: {
+          id: user.id,
+          email: user.email,
+          created_at: user.created_at,
+          user_metadata: user.user_metadata,
+        },
+        courses: coursesRes.data ?? [],
+        reading_list: readingListRes.data ?? [],
+        countdowns: countdownRes.data ?? [],
         schedule_events: eventsRes.data ?? [],
-        reminder_preferences: prefsRes.data ?? [],
+        reminder_preferences: reminderPrefsRes.data ?? [],
+        event_reminder_overrides: overridesRes.data ?? [],
+        schedule_preferences: schedulePrefsRes.data ?? [],
+        appearance_preferences: appearancePrefsRes.data ?? [],
+        notification_extras: notifExtrasRes.data ?? [],
       };
 
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -135,10 +177,27 @@ export function SecurityTab({ user }: SecurityTabProps) {
 
   // ── Delete account ────────────────────────────────────────────────────────
   const deleteAccount = async () => {
-    if (!canDelete) return;
-    // Full deletion requires a Supabase Edge Function with service_role key.
-    // For now show a clear message.
-    toast.error("Account deletion requires contacting support@studytraka.com");
+    if (!canDelete || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: deleteConfirm }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to delete account");
+        setDeleting(false);
+        return;
+      }
+      await supabase.auth.signOut().catch(() => {});
+      toast.success("Your account has been permanently deleted");
+      window.location.href = "/login";
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete account");
+      setDeleting(false);
+    }
   };
 
   return (
@@ -248,8 +307,8 @@ export function SecurityTab({ user }: SecurityTabProps) {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
               <p className="text-[0.82rem] text-gray-700">
-                Includes schedule events, reminder preferences, and account
-                info.
+                Includes courses, reading list, countdown, schedule events, and
+                preferences.
               </p>
               <p className="text-[0.7rem] text-gray-400 mt-1">
                 The file will download immediately to your device.
@@ -338,14 +397,16 @@ export function SecurityTab({ user }: SecurityTabProps) {
             <button
               type="button"
               onClick={deleteAccount}
-              disabled={!canDelete}
+              disabled={!canDelete || deleting}
               className={`w-full py-2.5 rounded-xl text-[0.82rem] font-semibold transition-all ${
-                canDelete
+                canDelete && !deleting
                   ? "bg-red-600 text-white hover:bg-red-700 cursor-pointer"
                   : "bg-gray-100 text-gray-400 cursor-not-allowed"
               }`}
             >
-              Delete my account permanently
+              {deleting
+                ? "Deleting account…"
+                : "Delete my account permanently"}
             </button>
           </div>
         )}

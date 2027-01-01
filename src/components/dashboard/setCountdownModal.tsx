@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { X, Calendar as CalendarIcon } from "lucide-react";
-import { upsertCountdown } from "@/lib/supabase/countdownActions";
+import { X, Calendar as CalendarIcon, Trash2 } from "lucide-react";
+import {
+  upsertCountdown,
+  deleteCountdown,
+} from "@/lib/supabase/countdownActions";
 import { toast } from "sonner";
 
 interface SetCountdownModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSet: (date: Date, title: string) => void;
+  onDeleted?: () => void;
   currentTitle?: string;
   currentDate?: Date | null;
 }
@@ -27,6 +31,7 @@ export function SetCountdownModal({
   isOpen,
   onClose,
   onSet,
+  onDeleted,
   currentTitle = "Countdown to Exam",
   currentDate,
 }: SetCountdownModalProps) {
@@ -41,6 +46,21 @@ export function SetCountdownModal({
     currentDate ? toLocalTimeInput(currentDate) : "09:00",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    const result = await deleteCountdown();
+    setIsDeleting(false);
+
+    if (result.success) {
+      toast.success("Countdown removed");
+      onDeleted?.();
+      onClose();
+    } else {
+      toast.error(result.error || "Failed to remove countdown");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,6 +186,18 @@ export function SetCountdownModal({
 
           {/* Actions */}
           <div className="flex gap-3 pt-2">
+            {currentDate && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isDeleting || isSubmitting}
+                title="Remove countdown"
+                aria-label="Remove countdown"
+                className="px-3.5 py-2.5 border border-red-200 bg-red-50 rounded-lg text-red-600 font-semibold hover:bg-red-100 transition-colors disabled:opacity-50 flex items-center justify-center"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -175,7 +207,7 @@ export function SetCountdownModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isDeleting}
               className="flex-1 px-4 py-2.5 bg-[#3946F0] text-white rounded-lg font-semibold hover:bg-[#2a35c0] transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? "Saving..." : "Set Countdown"}

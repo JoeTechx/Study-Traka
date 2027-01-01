@@ -104,13 +104,19 @@ export default function UserProfile({ user }: UserProfileProps) {
       }
     });
 
-    // 2. Also poll every 3 seconds while the page is open as a safety net
-    //    (catches cases where the event doesn't fire e.g. server actions)
-    const interval = setInterval(refreshUser, 3000);
+    // 2. Refresh when returning to the tab instead of polling every 3s
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshUser();
+      }
+    };
+    window.addEventListener("focus", refreshUser);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
 
     return () => {
       subscription.unsubscribe();
-      clearInterval(interval);
+      window.removeEventListener("focus", refreshUser);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [supabase, refreshUser]);
 

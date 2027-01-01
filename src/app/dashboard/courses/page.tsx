@@ -11,6 +11,7 @@ export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
 
 
    useEffect(() => {
@@ -55,7 +56,8 @@ export default function CoursesPage() {
 
   const handleModalClose = () => {
     setIsModalOpen(false);
-    loadCourses(); // Reload courses after adding
+    setEditingCourse(null);
+    loadCourses(); // Reload courses after adding/editing
   };
 
   return (
@@ -66,7 +68,10 @@ export default function CoursesPage() {
           <div className="flex items-center justify-between mb-2">
             <h1 className="text-3xl font-bold text-gray-900">My Courses</h1>
             <button
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => {
+                setEditingCourse(null);
+                setIsModalOpen(true);
+              }}
               className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium shadow-sm"
             >
               <Plus className="w-5 h-5" />
@@ -114,6 +119,10 @@ export default function CoursesPage() {
                 <CourseCard
                   key={course.id}
                   course={course}
+                  onEdit={(c) => {
+                    setEditingCourse(c);
+                    setIsModalOpen(true);
+                  }}
                   onDeleted={(id) =>
                     setCourses((prev) => prev.filter((c) => c.id !== id))
                   }
@@ -147,8 +156,15 @@ export default function CoursesPage() {
           </>
         )}
 
-        {/* Add Course Modal */}
-        <AddCourseModal isOpen={isModalOpen} onClose={handleModalClose} />
+        {/* Add / Edit Course Modal */}
+        {isModalOpen && (
+          <AddCourseModal
+            key={editingCourse?.id ?? "new"}
+            isOpen={isModalOpen}
+            onClose={handleModalClose}
+            editCourse={editingCourse}
+          />
+        )}
       </div>
     </div>
   );

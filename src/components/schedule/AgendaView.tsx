@@ -19,6 +19,8 @@ import {
   toggleEventConfirmed,
 } from "@/lib/supabase/scheduleActions";
 import { ReminderPreferences } from "@/lib/supabase/reminderActions";
+import type { SchedulePreferences } from "@/lib/supabase/settingsActions";
+import { formatEventTime, formatDateByPref } from "@/lib/scheduleUtils";
 import { ReminderSettingsModal } from "@/components/schedule/ReminderSettingsModal";
 import { toast } from "sonner";
 
@@ -56,6 +58,7 @@ interface AgendaViewProps {
   events: ScheduleEvent[];
   onEditEvent: (e: ScheduleEvent) => void;
   preferences: ReminderPreferences | null;
+  schedulePrefs?: SchedulePreferences | null;
   userEmail: string;
 }
 
@@ -99,8 +102,12 @@ export function AgendaView({
   events,
   onEditEvent,
   preferences,
+  schedulePrefs,
   userEmail,
 }: AgendaViewProps) {
+  const timeFormat = schedulePrefs?.time_format ?? "12h";
+  const dateFormat = schedulePrefs?.date_format;
+  const highlightToday = schedulePrefs?.highlight_today ?? true;
   const [displayMode, setDisplayMode] = useState<DisplayMode>("list");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [reminderSettingsOpen, setReminderSettingsOpen] = useState(false);
@@ -175,8 +182,8 @@ export function AgendaView({
   /* ── Grid card ────────────────────────────────────────────────── */
   function GridCard({ event }: { event: ScheduleEvent }) {
     const colors = EVENT_COLOR_MAP[event.color] ?? EVENT_COLOR_MAP.blue;
-    const startFmt = format(new Date(event.start_time), "h:mma").toLowerCase();
-    const endFmt = format(new Date(event.end_time), "h:mma").toLowerCase();
+    const startFmt = formatEventTime(new Date(event.start_time), timeFormat);
+    const endFmt = formatEventTime(new Date(event.end_time), timeFormat);
     const past =
       isPast(new Date(event.end_time)) && !isToday(new Date(event.start_time));
 
@@ -260,8 +267,8 @@ export function AgendaView({
   /* ── List row ─────────────────────────────────────────────────── */
   function ListRow({ event }: { event: ScheduleEvent }) {
     const colors = EVENT_COLOR_MAP[event.color] ?? EVENT_COLOR_MAP.blue;
-    const startFmt = format(new Date(event.start_time), "h:mma").toLowerCase();
-    const endFmt = format(new Date(event.end_time), "h:mma").toLowerCase();
+    const startFmt = formatEventTime(new Date(event.start_time), timeFormat);
+    const endFmt = formatEventTime(new Date(event.end_time), timeFormat);
     const past =
       isPast(new Date(event.end_time)) && !isToday(new Date(event.start_time));
 
@@ -450,15 +457,19 @@ export function AgendaView({
                   className={`flex items-center gap-2 sm:gap-3 mb-2.5 sm:mb-3 ${past ? "opacity-40" : ""}`}
                 >
                   <div
-                    className={`w-2 h-2 rounded-full shrink-0 ${isToday(date) ? "bg-gray-900" : "bg-gray-300"}`}
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      highlightToday && isToday(date) ? "bg-[#3946F0]" : "bg-gray-300"
+                    }`}
                   />
                   <span
-                    className={`text-[0.75rem] sm:text-[0.78rem] font-semibold ${isToday(date) ? "text-gray-900" : "text-gray-500"}`}
+                    className={`text-[0.75rem] sm:text-[0.78rem] font-semibold ${
+                      highlightToday && isToday(date) ? "text-[#3946F0]" : "text-gray-500"
+                    }`}
                   >
                     {getDayLabel(date)}
                   </span>
                   <span className="hidden sm:inline text-[0.68rem] text-gray-400">
-                    {format(date, "MMMM d, yyyy")}
+                    {dateFormat ? formatDateByPref(date, dateFormat) : format(date, "MMMM d, yyyy")}
                   </span>
                   <div className="flex-1 h-px bg-gray-100" />
                   <span className="text-[0.62rem] sm:text-[0.65rem] text-gray-400 shrink-0">

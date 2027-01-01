@@ -18,6 +18,7 @@ export function DashboardContent({
 }: DashboardContentProps) {
   const [selectedCourseId, setSelectedCourseId] = useState<string>("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<ReadingListItem | null>(null);
 
   // Filter reading list by selected course
   const filteredReadingList = useMemo(() => {
@@ -44,7 +45,10 @@ export function DashboardContent({
               <button
                 type="button"
                 title="Add topic to reading list"
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => {
+                  setEditingItem(null);
+                  setIsModalOpen(true);
+                }}
                 className="flex items-center gap-2 px-3 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 transition-colors text-sm font-normal"
               >
                 Add topic
@@ -67,14 +71,28 @@ export function DashboardContent({
             </div>
           </div>
 
-          <ReadingListTable key={selectedCourseId} items={filteredReadingList} />
+          <ReadingListTable
+            key={selectedCourseId}
+            items={filteredReadingList}
+            onEdit={(item) => {
+              setEditingItem(item);
+              setIsModalOpen(true);
+            }}
+          />
         </div>
 
-        {/* Add to Reading List Modal */}
-        <AddToReadingListModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-        />
+        {/* Add / Edit Reading List Modal */}
+        {isModalOpen && (
+          <AddToReadingListModal
+            key={editingItem?.id ?? "new"}
+            isOpen={isModalOpen}
+            onClose={() => {
+              setIsModalOpen(false);
+              setEditingItem(null);
+            }}
+            editItem={editingItem}
+          />
+        )}
       </div>
     </div>
   );

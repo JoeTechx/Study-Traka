@@ -4,6 +4,8 @@ import { useRef, useEffect } from "react";
 import { format, isSameDay, isToday } from "date-fns";
 import { CheckCircle } from "lucide-react";
 import type { ScheduleEvent } from "@/types/schedule";
+import type { SchedulePreferences } from "@/lib/supabase/settingsActions";
+import { formatHourLabel, formatEventTime, formatDateByPref } from "@/lib/scheduleUtils";
 
 const EVENT_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
   purple: { bg: "#EDE9FE", text: "#6D28D9", border: "#C4B5FD" },
@@ -18,33 +20,42 @@ const EVENT_COLOR_MAP: Record<string, { bg: string; text: string; border: string
 const HOUR_HEIGHT = 72;
 const ALL_HOURS   = Array.from({ length: 24 }, (_, i) => i); // 0–23
 
-function formatHour(h: number): string {
-  if (h === 0)  return "12am";
-  if (h === 12) return "12pm";
-  return h < 12 ? `${h}am` : `${h - 12}pm`;
-}
-
 interface DayViewProps {
   currentDate: Date;
   events: ScheduleEvent[];
   onEditEvent: (e: ScheduleEvent) => void;
   headerCollapsed: boolean;
+  schedulePrefs?: SchedulePreferences | null;
 }
 
-export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: DayViewProps) {
+export function DayView({
+  currentDate,
+  events,
+  onEditEvent,
+  headerCollapsed,
+  schedulePrefs,
+}: DayViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const timeFormat = schedulePrefs?.time_format ?? "12h";
+  const dateFormat = schedulePrefs?.date_format;
+  const workStart = schedulePrefs?.work_start ?? 8;
+  const workEnd = schedulePrefs?.work_end ?? 18;
+  const highlightToday = schedulePrefs?.highlight_today ?? true;
 
   const dayEvents = events.filter((e) => isSameDay(new Date(e.start_time), currentDate));
   const today     = isToday(currentDate);
   const totalH    = ALL_HOURS.length * HOUR_HEIGHT; // 1728px
 
-  // Auto-scroll to current time or 5am
+  // Auto-scroll to current time or workStart
   useEffect(() => {
     if (!scrollRef.current) return;
     const now        = new Date();
-    const targetHour = today ? Math.max(now.getHours() - 1, 0) : 5;
+    const targetHour = today
+      ? Math.max(now.getHours() - 1, 0)
+      : Math.max(workStart - 1, 0);
     scrollRef.current.scrollTop = targetHour * HOUR_HEIGHT;
-  }, [currentDate, today]);
+  }, [currentDate, today, workStart]);
 
   const getEventStyle = (event: ScheduleEvent): React.CSSProperties => {
     const s  = new Date(event.start_time);
@@ -74,7 +85,7 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
           {/* Date box */}
           <div
             className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center font-bold text-lg sm:text-xl shrink-0 ${
-              today
+              highlightToday && today
                 ? "bg-[#3946F0] text-white"
                 : "bg-gray-100 text-gray-700"
             }`}
@@ -85,12 +96,14 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
           {/* Day name + date */}
           <div className="min-w-0">
             <p
-              className={`text-sm sm:text-base font-bold leading-tight truncate ${today ? "text-gray-900" : "text-gray-700"}`}
+              className={`text-sm sm:text-base font-bold leading-tight truncate ${
+                highlightToday && today ? "text-gray-900" : "text-gray-700"
+              }`}
             >
               {today ? "Today" : format(currentDate, "EEEE")}
             </p>
             <p className="text-[0.7rem] sm:text-[0.75rem] text-gray-400 mt-0.5">
-              {format(currentDate, "MMMM d, yyyy")}
+              {dateFormat ? formatDateByPref(currentDate, dateFormat) : format(currentDate, "MMMM d, yyyy")}
             </p>
           </div>
 
@@ -132,7 +145,7 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
                       : "text-[0.55rem] sm:text-[0.62rem] text-gray-400"
                   }`}
               >
-                {formatHour(h)}
+                {formatHourLabel(h, timeFormat)}
               </span>
             </div>
           ))}
@@ -143,6 +156,17 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
           className="flex-1 relative border-l border-gray-100"
           style={{ height: totalH }}
         >
+          {/* Off-hours shading */}
+          {ALL_HOURS.map((h) =>
+            h < workStart || h >= workEnd ? (
+              <div
+                key={`off-${h}`}
+                className="absolute left-0 right-0 bg-gray-50/60 pointer-events-none"
+                style={{ top: h * HOUR_HEIGHT, height: HOUR_HEIGHT }}
+              />
+            ) : null,
+          )}
+
           {/* Hour lines */}
           {ALL_HOURS.map((h) => (
             <div
@@ -192,14 +216,14 @@ export function DayView({ currentDate, events, onEditEvent, headerCollapsed }: D
           {/* Event cards */}
           {dayEvents.map((event) => {
             const colors = EVENT_COLOR_MAP[event.color] ?? EVENT_COLOR_MAP.blue;
-            const startFmt = format(
+            const startFmt = formatEventTime(
               new Date(event.start_time),
-              "h:mma",
-            ).toLowerCase();
-            const endFmt = format(
+              timeFormat,
+            );
+            const endFmt = formatEventTime(
               new Date(event.end_time),
-              "h:mma",
-            ).toLowerCase();
+              timeFormat,
+            );
             const durationM =
               (new Date(event.end_time).getTime() -
                 new Date(event.start_time).getTime()) /

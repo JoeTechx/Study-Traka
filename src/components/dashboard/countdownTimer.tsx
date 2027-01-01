@@ -105,9 +105,14 @@ export function CountdownTimer({
     setExamDate(date);
     setExamTitle(title);
     setIsModalOpen(false);
-    // The modal component will handle the server action
-    // Refresh data after modal closes
     await refreshCountdown();
+  };
+
+  const handleDeleteCountdown = () => {
+    setExamDate(null);
+    setExamTitle("Countdown to Exam");
+    setTimeRemaining(null);
+    setIsModalOpen(false);
   };
 
   if (isLoading) {
@@ -172,6 +177,7 @@ export function CountdownTimer({
             isOpen={isModalOpen}
             onClose={() => setIsModalOpen(false)}
             onSet={handleSetCountdown}
+            onDeleted={handleDeleteCountdown}
             currentTitle={examTitle}
             currentDate={examDate}
           />
@@ -255,6 +261,7 @@ export function CountdownTimer({
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           onSet={handleSetCountdown}
+          onDeleted={handleDeleteCountdown}
           currentTitle={examTitle}
           currentDate={examDate}
         />

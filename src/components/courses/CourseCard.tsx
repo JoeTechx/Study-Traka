@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { MoreVertical, Trash2, BookOpen } from "lucide-react";
+import { MoreVertical, Trash2, BookOpen, Pencil } from "lucide-react";
 import { deleteCourse } from "@/lib/supabase/courseActions";
 import { toast } from "sonner";
 import type { Course } from "@/types/courses";
 
 interface CourseCardProps {
   course: Course;
+  onEdit?: (course: Course) => void;
   onDeleted?: (id: string) => void;
 }
 
-export function CourseCard({ course, onDeleted }: CourseCardProps) {
+export function CourseCard({ course, onEdit, onDeleted }: CourseCardProps) {
   const [showMenu, setShowMenu] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -52,6 +53,18 @@ export function CourseCard({ course, onDeleted }: CourseCardProps) {
               onClick={() => setShowMenu(false)}
             />
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+              {onEdit && (
+                <button
+                  onClick={() => {
+                    setShowMenu(false);
+                    onEdit(course);
+                  }}
+                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2"
+                >
+                  <Pencil className="w-4 h-4" />
+                  Edit Course
+                </button>
+              )}
               <button
                 onClick={handleDelete}
                 disabled={isDeleting}
